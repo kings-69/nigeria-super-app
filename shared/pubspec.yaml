@@ -1,0 +1,22 @@
+name: shared
+description: Shared models, constants, and utilities for the ride-hailing platform.
+version: 0.0.1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+  flutter: '>=3.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  firebase_auth: ^5.0.0
+  cloud_firestore: ^5.0.0
+  shared_preferences: ^2.3.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

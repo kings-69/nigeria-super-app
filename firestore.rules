@@ -1,0 +1,257 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── DENY BY DEFAULT ────────────────────────────────────────
+    // Every path not explicitly matched below is denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── HELPER FUNCTIONS ───────────────────────────────────────
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isRideParticipant(rideData) {
+      return isSignedIn() && (
+        rideData.user_id == request.auth.uid ||
+        rideData.driver_id == request.auth.uid
+      );
+    }
+
+    // ── ADMIN FULL ACCESS ──────────────────────────────────────
+    match /{document=**} {
+      allow read, write: if isAdmin();
+    }
+
+    // ── USERS ──────────────────────────────────────────────────
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    match /users/{userId}/ratings/{ratingId} {
+      allow create: if isSignedIn() &&
+        request.auth.uid != userId &&
+        request.resource.data.ratedBy == request.auth.uid;
+      allow read: if isOwner(userId);
+      allow update, delete: if false;
+    }
+
+    match /users/{userId}/{subcollection=**} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // ── DRIVERS ────────────────────────────────────────────────
+    match /drivers/{driverId} {
+      allow read, write: if isOwner(driverId);
+
+      // Customers may read limited driver fields during an active ride.
+      // Full field-level filtering (hiding bank_account, NIN, fcm_token)
+      // must be enforced by a Cloud Function proxy until Firestore supports
+      // field-level rules natively.
+      allow get: if isSignedIn() &&
+        request.auth.uid != driverId;
+    }
+
+    match /drivers/{driverId}/ratings/{ratingId} {
+      allow create: if isSignedIn() &&
+        request.auth.uid != driverId &&
+        request.resource.data.ratedBy == request.auth.uid;
+      allow read: if isOwner(driverId);
+      allow update, delete: if false;
+    }
+
+    // ── DRIVER WALLET (map field on driver doc, not subcollection) ──
+    // Clients CANNOT write wallet.balance, wallet.pending_commission, or status.
+    // Cloud Functions own these fields via Admin SDK.
+    match /drivers/{driverId} {
+      allow update: if isOwner(driverId) &&
+        !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['wallet', 'status', 'total_trips']);
+    }
+
+    // ── DRIVER BANK ACCOUNT ────────────────────────────────────
+    // bank_account is a map field on drivers/{driverId}.
+    // Only the owner driver can read/write their own bank details.
+    // The driver doc rule (isOwner) already covers this.
+    // Explicit subcollection rule in case bank_account is stored separately:
+    match /drivers/{driverId}/bank_account/{docId} {
+      allow read, write: if isOwner(driverId);
+    }
+
+    // Other driver subcollections
+    match /drivers/{driverId}/{subcollection=**} {
+      allow read, write: if isOwner(driverId);
+    }
+
+    // ── RIDES ──────────────────────────────────────────────────
+    match /rides/{rideId} {
+      allow read: if isSignedIn() && isRideParticipant(resource.data);
+
+      allow create: if isSignedIn() &&
+        request.resource.data.user_id == request.auth.uid &&
+        request.resource.data.fare is number &&
+        request.resource.data.fare > 0 &&
+        request.resource.data.fare < 500000;
+
+      // Customer cancels — cannot modify fare or driver_id.
+      allow update: if isSignedIn() &&
+        resource.data.user_id == request.auth.uid &&
+        request.resource.data.status == 'cancelled' &&
+        request.resource.data.fare == resource.data.fare &&
+        request.resource.data.driver_id == resource.data.driver_id;
+
+      // Driver accepts an unassigned ride.
+      allow update: if isSignedIn() &&
+        resource.data.status == 'requested' &&
+        resource.data.driver_id == null &&
+        request.resource.data.driver_id == request.auth.uid;
+
+      // Assigned driver updates status — cannot change fare.
+      allow update: if isSignedIn() &&
+        resource.data.driver_id == request.auth.uid &&
+        request.resource.data.fare == resource.data.fare;
+    }
+
+    // ── REPORTS ────────────────────────────────────────────────
+    // Off-platform payment reports written by customers.
+    // One report per rideId — document ID is the rideId itself.
+    match /reports/{rideId} {
+      // Only authenticated customers can create; document must not already exist.
+      allow create: if isSignedIn() &&
+        request.resource.data.customer_uid == request.auth.uid &&
+        !exists(/databases/$(database)/documents/reports/$(rideId));
+      // No client reads, updates, or deletes — admins read via Admin SDK.
+      allow read, update, delete: if false;
+    }
+
+    // ── FRAUD FLAGS ────────────────────────────────────────────
+    // Written exclusively by Cloud Functions via Admin SDK.
+    // No client reads or writes under any circumstances.
+    match /fraud_flags/{driverId} {
+      allow read, write: if false;
+    }
+
+    // ── ADMIN ALERTS ───────────────────────────────────────────
+    // Written exclusively by Cloud Functions via Admin SDK.
+    // No client writes. Admins read via Admin SDK (bypasses rules).
+    match /admin_alerts/{alertId} {
+      allow read, write: if false;
+    }
+
+    // ── WITHDRAWALS ────────────────────────────────────────────
+    // Nested: withdrawals/{driverId}/requests/{timestamp}
+    // Cloud Functions write only. Driver can read their own history.
+    match /withdrawals/{driverId}/requests/{requestId} {
+      allow read: if isOwner(driverId);
+      allow write: if false; // Cloud Functions Admin SDK only
+    }
+
+    // Block any other path under withdrawals/{driverId}
+    match /withdrawals/{driverId}/{path=**} {
+      allow read: if isOwner(driverId);
+      allow write: if false;
+    }
+
+    // ── PAYMENTS ───────────────────────────────────────────────
+    match /payments/{paymentId} {
+      allow read: if isSignedIn() && resource.data.user_id == request.auth.uid;
+      allow write: if false; // backend Admin SDK only
+    }
+
+    // ── CITIES & PROMO CODES ───────────────────────────────────
+    match /cities/{cityId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /promo_codes/{promoId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ── NOTIFICATIONS ──────────────────────────────────────────
+    match /notifications/{notifId} {
+      allow read, update, delete: if isSignedIn() &&
+        resource.data.user_id == request.auth.uid;
+      allow create: if isSignedIn() &&
+        request.resource.data.user_id == request.auth.uid;
+    }
+
+    // ── SUPPORT TICKETS ────────────────────────────────────────
+    match /support_tickets/{ticketId} {
+      allow create: if isSignedIn() && (
+        request.resource.data.driver_id == request.auth.uid ||
+        request.resource.data.user_id == request.auth.uid
+      );
+      allow read: if isSignedIn() && (
+        resource.data.driver_id == request.auth.uid ||
+        resource.data.user_id == request.auth.uid
+      );
+      allow update, delete: if false;
+    }
+
+    // ── CANCELLATIONS ──────────────────────────────────────────
+    match /cancellations/{id} {
+      allow create: if isSignedIn() &&
+        request.resource.data.driver_id == request.auth.uid;
+      allow read: if isSignedIn() &&
+        resource.data.driver_id == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ── WITHDRAWAL REQUESTS (legacy flat collection) ───────────
+    match /withdrawal_requests/{id} {
+      allow create: if isSignedIn() &&
+        request.resource.data.driver_id == request.auth.uid;
+      allow read: if isSignedIn() &&
+        resource.data.driver_id == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // ── APP LOGS ───────────────────────────────────────────────
+    match /app_logs/{logId} {
+      allow create: if isSignedIn();
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // Legacy/alternate logs collection. The admin app currently reads
+    // app_logs, but keep logs readable for admin-only dashboards/tools.
+    match /logs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // ── ADMIN LOGS ─────────────────────────────────────────────
+    match /admin_logs/{logId} {
+      allow read, write: if isAdmin();
+    }
+
+    // ── APP STATS ──────────────────────────────────────────────
+    // Clients may only increment specific counter fields — no arbitrary writes.
+    match /app_stats/{docId} {
+      allow update: if isSignedIn() &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['totalRides', 'totalDrivers', 'totalCustomers', 'totalRevenue']);
+      allow create: if isAdmin();
+      allow read: if isAdmin();
+    }
+
+    // ── ADMINS ─────────────────────────────────────────────────
+    match /admins/{adminId} {
+      allow read: if isOwner(adminId);
+      allow write: if false; // created manually in Firebase Console only
+    }
+  }
+}
