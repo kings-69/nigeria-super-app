@@ -10,11 +10,9 @@ import '../screens/auth/driver_collect_name_screen.dart';
 import '../screens/auth/document_upload_screen.dart';
 import '../screens/auth/pending_approval_screen.dart';
 import '../screens/home/driver_home_screen.dart';
+import '../screens/settings_screen.dart';
 import '../screens/wallet/wallet_screen.dart';
 import '../screens/wallet/bank_account_screen.dart';
-
-// Set to true by the dev bypass login — cleared on logout
-bool devSessionActive = false;
 
 bool get _isFirebaseSupported =>
     kIsWeb ||
@@ -58,7 +56,7 @@ final driverRouter = GoRouter(
         loc == '/collect-details';
     final isSetupRoute = loc == '/upload-docs' || loc == '/pending';
 
-    if (devSessionActive || !_isFirebaseSupported) return null;
+    if (!_isFirebaseSupported) return loc == '/login' ? null : '/login';
 
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return isAuthRoute ? null : '/login';
@@ -76,6 +74,10 @@ final driverRouter = GoRouter(
     }
 
     final data = doc.data() ?? <String, dynamic>{};
+    if (data['role'] != 'driver') {
+      await FirebaseAuth.instance.signOut();
+      return '/login';
+    }
     final verificationStatus =
         data['verification_status'] as String? ?? 'pending';
     final hasDocuments = _hasRequiredDocuments(data);
@@ -116,6 +118,9 @@ final driverRouter = GoRouter(
     GoRoute(
         path: '/pending', builder: (_, __) => const PendingApprovalScreen()),
     GoRoute(path: '/home', builder: (_, __) => const DriverHomeScreen()),
+    GoRoute(
+        path: '/settings',
+        builder: (_, __) => const SettingsScreen(showBackButton: true)),
     GoRoute(path: '/wallet', builder: (_, __) => const WalletScreen()),
     GoRoute(
         path: '/bank-account', builder: (_, __) => const BankAccountScreen()),

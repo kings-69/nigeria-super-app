@@ -11,7 +11,18 @@ class DriverApprovalScreen extends StatefulWidget {
 }
 
 class _DriverApprovalScreenState extends State<DriverApprovalScreen> {
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _driversStream;
   String _filter = 'pending';
+
+  @override
+  void initState() {
+    super.initState();
+    _driversStream = FirebaseFirestore.instance
+        .collection('drivers')
+        .orderBy('created_at', descending: true)
+        .limit(150)
+        .snapshots();
+  }
 
   Future<void> _approve(String uid) async {
     try {
@@ -105,7 +116,7 @@ class _DriverApprovalScreenState extends State<DriverApprovalScreen> {
                     fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
             Row(
-                children: ['pending', 'active', 'rejected']
+                children: const ['pending', 'active', 'rejected']
                     .map((f) => Padding(
                           padding: const EdgeInsets.only(right: 8),
                           child: FilterChip(
@@ -126,30 +137,29 @@ class _DriverApprovalScreenState extends State<DriverApprovalScreen> {
                     .toList()),
             const SizedBox(height: 16),
             Expanded(
-              child: StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection('drivers')
-                    .where('status', isEqualTo: _filter)
-                    .orderBy('created_at', descending: true)
-                    .limit(50)
-                    .snapshots(),
+              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: _driversStream,
                 builder: (context, snap) {
                   if (snap.connectionState == ConnectionState.waiting) {
                     return const Center(
                         child: CircularProgressIndicator(color: kPrimary));
                   }
-                  final docs = snap.data?.docs ?? [];
+                  final docs = (snap.data?.docs ?? [])
+                      .where((doc) => doc.data()['status'] == _filter)
+                      .toList(growable: false);
                   if (docs.isEmpty) {
                     return Center(
                         child: Text('No $_filter drivers',
                             style: const TextStyle(color: kTextSec)));
                   }
                   return ListView.builder(
+                    key: PageStorageKey<String>('driver-approvals-$_filter'),
                     itemCount: docs.length,
                     itemBuilder: (_, i) {
-                      final d = docs[i].data() as Map<String, dynamic>;
+                      final d = docs[i].data();
                       final uid = docs[i].id;
                       return _DriverCard(
+                        key: ValueKey<String>('driver-$uid'),
                         data: d,
                         uid: uid,
                         showApprove: _filter == 'pending',
@@ -175,7 +185,8 @@ class _DriverCard extends StatelessWidget {
   final bool showApprove, showReject;
   final VoidCallback onApprove, onReject;
   const _DriverCard(
-      {required this.data,
+      {super.key,
+      required this.data,
       required this.uid,
       required this.showApprove,
       required this.showReject,

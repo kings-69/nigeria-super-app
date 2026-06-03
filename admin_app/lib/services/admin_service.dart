@@ -14,7 +14,7 @@ class AdminService {
           email: email, password: password);
       if (cred.user == null) return false;
       final doc = await _db.collection('admins').doc(cred.user!.uid).get();
-      if (!doc.exists) {
+      if (!doc.exists || doc.data()?['role'] != 'admin') {
         await _auth.signOut();
         await LoggerService.warning('AdminService', 'login_denied',
             userId: cred.user!.uid,
@@ -41,7 +41,7 @@ class AdminService {
   static Future<bool> isAdmin(String uid) async {
     try {
       final doc = await _db.collection('admins').doc(uid).get();
-      return doc.exists;
+      return doc.exists && doc.data()?['role'] == 'admin';
     } catch (e, s) {
       await LoggerService.error('AdminService', 'is_admin_check_failed',
           userId: uid, errorMessage: e.toString(), stackTrace: s);

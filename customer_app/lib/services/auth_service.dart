@@ -100,11 +100,17 @@ class AuthService {
     if (sanitisedName.isEmpty || sanitisedName.length > 100) {
       throw Exception('Invalid name.');
     }
-    // Phone is optional when signing up via Google or dev bypass
+    // Phone is optional when signing up via a social provider.
     if (sanitisedPhone.isNotEmpty &&
         !RegExp(r'^\+234[0-9]{10}$').hasMatch(sanitisedPhone) &&
         !RegExp(r'^0[0-9]{10}$').hasMatch(sanitisedPhone)) {
       throw Exception('Invalid Nigerian phone number.');
+    }
+
+    final sanitisedEmail = email?.trim() ?? '';
+    if (sanitisedEmail.isNotEmpty &&
+        !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(sanitisedEmail)) {
+      throw Exception('Invalid email.');
     }
 
     final referralCode = _generateReferralCode();
@@ -112,7 +118,7 @@ class AuthService {
       id: uid,
       name: sanitisedName,
       phone: sanitisedPhone,
-      email: email?.trim() ?? '',
+      email: sanitisedEmail,
       walletBalance: 0.0,
       referralCode: referralCode,
       createdAt: DateTime.now(),

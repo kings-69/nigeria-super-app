@@ -232,7 +232,7 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
         ..add(Polyline(
             polylineId: const PolylineId('route'),
             points: [pickupLL, destLL],
-            color: const Color(0xFF6C63FF),
+            color: const Color(0xFFF5A623),
             width: 4));
     });
     _mapController?.animateCamera(CameraUpdate.newLatLngBounds(

@@ -37,6 +37,7 @@ class DriverRideService {
     } catch (e, s) {
       await LoggerService.error('DriverRideService', 'set_online_status_failed',
           userId: uid, errorMessage: e.toString(), stackTrace: s);
+      rethrow;
     }
   }
 
@@ -49,6 +50,23 @@ class DriverRideService {
         .snapshots()
         .map((snap) =>
             snap.docs.map((d) => RideModel.fromMap(d.data())).toList());
+  }
+
+  Future<List<RideModel>> getIncomingRides() async {
+    try {
+      final snap = await _db
+          .collection('rides')
+          .where('status', isEqualTo: RideStatus.requested.name)
+          .orderBy('created_at', descending: true)
+          .limit(10)
+          .get();
+      return snap.docs.map((d) => RideModel.fromMap(d.data())).toList();
+    } catch (e, s) {
+      await LoggerService.error(
+          'DriverRideService', 'get_incoming_rides_failed',
+          errorMessage: e.toString(), stackTrace: s);
+      return [];
+    }
   }
 
   Future<void> acceptRide(String rideId) async {

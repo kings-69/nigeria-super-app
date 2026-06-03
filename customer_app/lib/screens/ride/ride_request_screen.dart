@@ -5,6 +5,14 @@ import '../../services/auth_service.dart';
 import '../../services/ride_service.dart';
 import 'active_ride_screen.dart';
 
+const _bg = Color(0xFF000000);
+const _surface = Color(0xFF1C1C1C);
+const _surface2 = Color(0xFF2C2C2C);
+const _amber = Color(0xFFF5A623);
+const _textPrimary = Color(0xFFFFFFFF);
+const _textSecondary = Color(0xFFAAAAAA);
+const _success = Color(0xFF34C759);
+
 class RideRequestScreen extends StatefulWidget {
   final String pickupLocation;
   final double pickupLat;
@@ -31,7 +39,8 @@ class RideRequestScreen extends StatefulWidget {
   State<RideRequestScreen> createState() => _RideRequestScreenState();
 }
 
-class _RideRequestScreenState extends State<RideRequestScreen> {
+class _RideRequestScreenState extends State<RideRequestScreen>
+    with SingleTickerProviderStateMixin {
   final _rideService = RideService();
   final _authService = AuthService();
 
@@ -39,17 +48,27 @@ class _RideRequestScreenState extends State<RideRequestScreen> {
   String? _rideId;
   RideModel? _currentRide;
   StreamSubscription? _rideSub;
-
-  @override
-  void dispose() {
-    _rideSub?.cancel();
-    super.dispose();
-  }
+  late final AnimationController _pulseController;
+  late final Animation<double> _pulse;
 
   @override
   void initState() {
     super.initState();
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..repeat(reverse: true);
+    _pulse = Tween<double>(begin: 0.8, end: 1.2).animate(
+      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
+    );
     _requestRide();
+  }
+
+  @override
+  void dispose() {
+    _rideSub?.cancel();
+    _pulseController.dispose();
+    super.dispose();
   }
 
   Future<void> _requestRide() async {
@@ -76,20 +95,21 @@ class _RideRequestScreenState extends State<RideRequestScreen> {
         _isRequesting = false;
       });
 
-      // Listen to ride updates
       _rideSub = _rideService.getRideStream(rideId).listen((ride) {
         if (ride != null && mounted) {
           setState(() => _currentRide = ride);
 
           if (ride.status == RideStatus.accepted ||
               ride.status == RideStatus.ongoing) {
-            // Driver accepted - navigate to active ride screen
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                builder: (context) => ActiveRideScreen(rideId: rideId),
-              ),
-            );
+            Future.delayed(const Duration(milliseconds: 700), () {
+              if (!mounted) return;
+              Navigator.pushReplacement(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => ActiveRideScreen(rideId: rideId),
+                ),
+              );
+            });
           }
         }
       });
@@ -106,65 +126,138 @@ class _RideRequestScreenState extends State<RideRequestScreen> {
   }
 
   Future<void> _cancelRide() async {
-    if (_rideId == null) return;
-
-    await _rideService.cancelRide(_rideId!);
+    if (_rideId != null) await _rideService.cancelRide(_rideId!);
     if (mounted) Navigator.pop(context);
   }
+
+  bool get _driverFound => _currentRide?.status == RideStatus.accepted;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: const Text('Finding Driver'),
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          children: [
-            if (_isRequesting) ...[
-              const CircularProgressIndicator(),
+      backgroundColor: _bg,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
+          child: Column(
+            children: [
               const SizedBox(height: 24),
-              const Text(
-                'Requesting ride...',
-                style: TextStyle(color: Colors.white, fontSize: 16),
-              ),
-            ] else if (_currentRide?.status == RideStatus.requested) ...[
-              const CircularProgressIndicator(),
-              const SizedBox(height: 24),
-              const Text(
-                'Looking for nearby drivers...',
-                style: TextStyle(color: Colors.white, fontSize: 16),
-              ),
-              const SizedBox(height: 32),
-              _buildRideDetails(),
-            ] else if (_currentRide?.status == RideStatus.accepted) ...[
-              const Icon(Icons.check_circle, color: Colors.green, size: 64),
-              const SizedBox(height: 24),
-              const Text(
-                'Driver Found!',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: Center(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 250),
+                    child: _driverFound ? _buildDriverFound() : _buildSearching(),
+                  ),
                 ),
               ),
-              const SizedBox(height: 32),
               _buildRideDetails(),
-            ],
-            const Spacer(),
-            ElevatedButton(
-              onPressed: _cancelRide,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: OutlinedButton(
+                  onPressed: _cancelRide,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _textPrimary,
+                    side: const BorderSide(color: _textPrimary, width: 1),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(50),
+                    ),
+                  ),
+                  child: const Text(
+                    'Cancel',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
               ),
-              child: const Text('Cancel Ride'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _buildSearching() {
+    return Column(
+      key: const ValueKey('searching'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ScaleTransition(
+          scale: _pulse,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 900),
+            width: 118,
+            height: 118,
+            decoration: BoxDecoration(
+              color: _amber.withValues(alpha: 0.2),
+              shape: BoxShape.circle,
+            ),
+            child: Center(
+              child: Container(
+                width: 68,
+                height: 68,
+                decoration: const BoxDecoration(
+                  color: _amber,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.directions_car_filled_rounded,
+                    color: Colors.black, size: 32),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 34),
+        Text(
+          _isRequesting ? 'Requesting ride...' : 'Finding your driver...',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: _textPrimary,
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 10),
+        const Text(
+          'We are checking nearby drivers for your trip.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: _textSecondary, fontSize: 14),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDriverFound() {
+    final driverName = _currentRide?.driverId == null ? 'Your driver' : 'Driver assigned';
+    return Column(
+      key: const ValueKey('found'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.check_circle_rounded, color: _amber, size: 92),
+        const SizedBox(height: 24),
+        Text(
+          driverName,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: _textPrimary,
+            fontSize: 28,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Driver found',
+          style: TextStyle(color: _textSecondary, fontSize: 14),
+        ),
+        const SizedBox(height: 18),
+        Text(
+          '${AppConstants.currency}${widget.fare.toStringAsFixed(0)}',
+          style: const TextStyle(
+            color: _textPrimary,
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
     );
   }
 
@@ -172,53 +265,35 @@ class _RideRequestScreenState extends State<RideRequestScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E1E35),
+        color: _surface,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Icon(Icons.circle, color: Color(0xFF6C63FF), size: 12),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  widget.pickupLocation,
-                  style: const TextStyle(color: Colors.white),
-                ),
-              ),
-            ],
+          _RouteRow(color: _success, text: widget.pickupLocation),
+          Padding(
+            padding: const EdgeInsets.only(left: 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(width: 1, height: 18, color: _surface2),
+            ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              const Icon(Icons.square_rounded,
-                  color: Color(0xFF3ECF8E), size: 12),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  widget.destination,
-                  style: const TextStyle(color: Colors.white),
-                ),
-              ),
-            ],
-          ),
-          const Divider(height: 24, color: Color(0xFF222233)),
+          _RouteRow(color: _textSecondary, text: widget.destination),
+          const Divider(height: 26, color: _surface2),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 widget.rideType.name.toUpperCase(),
                 style: const TextStyle(
-                  color: Color(0xFF6C63FF),
+                  color: _amber,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               Text(
                 '${AppConstants.currency}${widget.fare.toStringAsFixed(0)}',
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: _textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
@@ -227,6 +302,35 @@ class _RideRequestScreenState extends State<RideRequestScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _RouteRow extends StatelessWidget {
+  final Color color;
+  final String text;
+
+  const _RouteRow({required this.color, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 9,
+          height: 9,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: _textPrimary, fontSize: 14),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -17,8 +17,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   if (_isFirebaseSupported) {
-    await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform);
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
     FirebaseFirestore.instance.settings = const Settings(
       persistenceEnabled: true,
       cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
@@ -59,11 +58,78 @@ class CustomerAppState extends State<CustomerApp> {
   Widget build(BuildContext context) {
     return MaterialApp.router(
       title: 'RideApp',
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: _uberDarkTheme,
+      darkTheme: _uberDarkTheme,
       themeMode: _themeMode,
       routerConfig: appRouter,
       debugShowCheckedModeBanner: false,
     );
   }
 }
+
+final ThemeData _uberDarkTheme = ThemeData(
+  brightness: Brightness.dark,
+  scaffoldBackgroundColor: Colors.black,
+  colorScheme: const ColorScheme.dark(
+    primary: Color(0xFFF5A623),
+    surface: Color(0xFF1C1C1C),
+    onSurface: Colors.white,
+    error: Color(0xFFFF3B30),
+  ),
+  cardColor: const Color(0xFF1C1C1C),
+  dividerColor: const Color(0xFF2C2C2C),
+  snackBarTheme: const SnackBarThemeData(
+    backgroundColor: Color(0xFF1C1C1C),
+    contentTextStyle: TextStyle(color: Colors.white),
+    behavior: SnackBarBehavior.floating,
+  ),
+  elevatedButtonTheme: ElevatedButtonThemeData(
+    style: ElevatedButton.styleFrom(
+      backgroundColor: Colors.white,
+      foregroundColor: Colors.black,
+      elevation: 0,
+      textStyle: const TextStyle(fontWeight: FontWeight.bold),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(50)),
+    ),
+  ),
+  outlinedButtonTheme: OutlinedButtonThemeData(
+    style: OutlinedButton.styleFrom(
+      foregroundColor: Colors.white,
+      side: const BorderSide(color: Color(0xFF333333)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(50)),
+    ),
+  ),
+  inputDecorationTheme: InputDecorationTheme(
+    filled: true,
+    fillColor: const Color(0xFF1C1C1C),
+    hintStyle: const TextStyle(color: Color(0xFFAAAAAA)),
+    labelStyle: const TextStyle(color: Color(0xFFAAAAAA)),
+    enabledBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(50),
+      borderSide: BorderSide.none,
+    ),
+    focusedBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(50),
+      borderSide: const BorderSide(color: Color(0xFFF5A623)),
+    ),
+    errorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(50),
+      borderSide: const BorderSide(color: Color(0xFFFF3B30)),
+    ),
+    focusedErrorBorder: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(50),
+      borderSide: const BorderSide(color: Color(0xFFFF3B30)),
+    ),
+  ),
+  textSelectionTheme: const TextSelectionThemeData(
+    cursorColor: Color(0xFFF5A623),
+  ),
+  progressIndicatorTheme: const ProgressIndicatorThemeData(
+    color: Color(0xFFF5A623),
+  ),
+  appBarTheme: const AppBarTheme(
+    backgroundColor: Colors.black,
+    foregroundColor: Colors.white,
+    elevation: 0,
+  ),
+);

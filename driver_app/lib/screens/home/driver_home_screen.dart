@@ -4,18 +4,18 @@ import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared/shared.dart';
 import '../../services/driver_ride_service.dart';
 import '../trip/active_trip_screen.dart';
 import '../earnings/earnings_screen.dart';
 import '../history/trip_history_screen.dart';
-import '../support/support_screen.dart';
 import '../profile/driver_profile_screen.dart';
 import '../referral/referral_screen.dart';
 import '../incentives/incentives_screen.dart';
 import '../peak/peak_hours_screen.dart';
 import '../ratings/ratings_screen.dart';
-import '../settings/settings_screen.dart';
+import '../settings_screen.dart';
 
 class DriverHomeScreen extends StatefulWidget {
   const DriverHomeScreen({super.key});
@@ -36,7 +36,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   bool _isOnline = false; // Driver starts OFFLINE
   bool _togglingOnline = false;
   bool _isVehicleFull = false;
-  bool _togglingFull = false;
   bool _isUnderReview = false;
   String _driverName = 'Driver';
   double _rating = 0;
@@ -59,8 +58,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   void dispose() {
     _ridesSub?.cancel();
     _locationSub?.cancel();
-    // Only set offline if currently online — don't interrupt active trips
-    if (_isOnline) _rideService.setOnlineStatus(false);
     super.dispose();
   }
 
@@ -70,11 +67,18 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       if (mounted) setState(() => _connecting = false);
       return;
     }
+    final prefs = await SharedPreferences.getInstance();
+    _isOnline = prefs.getBool('driver_is_online') ?? false;
     await Future.wait([
       _loadProfile(user.uid),
       _loadTodayEarnings(user.uid),
       _loadRecent(),
     ]);
+    if (_isOnline) {
+      _startOnlineListeners(user.uid);
+      final incoming = await _rideService.getIncomingRides();
+      if (mounted) setState(() => _incoming = incoming);
+    }
     if (mounted) setState(() => _connecting = false);
   }
 
@@ -119,8 +123,16 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 acc + ((d.data()['fare'] ?? 0) as num).toDouble() * cut);
       });
     } catch (e, s) {
+      // ignore: avoid_print
+      print('DriverHome load_earnings_failed: $e');
       await LoggerService.error('DriverHome', 'load_earnings_failed',
           userId: uid, errorMessage: e.toString(), stackTrace: s);
+      if (mounted) {
+        setState(() {
+          _todayTrips = 0;
+          _todayEarnings = 0;
+        });
+      }
     }
   }
 
@@ -134,8 +146,58 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     }
   }
 
-  /// Toggle online/offline. If going online, start GPS + ride stream.
-  /// If going offline, stop stream but keep any active trip running.
+  Future<void> _refreshHome() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    final results = await Future.wait([
+      _loadProfile(uid),
+      _loadTodayEarnings(uid),
+      _loadRecent(),
+      _rideService.getIncomingRides(),
+    ]);
+    if (!mounted) return;
+    setState(() => _incoming = results.last as List<RideModel>);
+  }
+
+  void _startOnlineListeners(String uid) {
+    _locationSub?.cancel();
+    _ridesSub?.cancel();
+    _locationSub = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 20,
+      ),
+    ).listen((pos) async {
+      final now = DateTime.now();
+      if (_lastLocationUpdate != null &&
+          now.difference(_lastLocationUpdate!).inSeconds < 10) {
+        return;
+      }
+      _lastLocationUpdate = now;
+      try {
+        await FirebaseFirestore.instance.collection('drivers').doc(uid).update({
+          'lat': pos.latitude,
+          'lng': pos.longitude,
+          'updatedAt': now.toIso8601String(),
+        });
+      } catch (_) {}
+    });
+    _ridesSub = _rideService.incomingRidesStream().listen(
+      (rides) {
+        if (mounted) {
+          setState(() {
+            _incoming = rides;
+            _streamError = false;
+          });
+        }
+      },
+      onError: (_) {
+        if (mounted) setState(() => _streamError = true);
+      },
+    );
+  }
+
+  /// Toggle online/offline only when the driver explicitly taps the switch.
   Future<void> _toggleOnline() async {
     if (_togglingOnline) return;
     setState(() => _togglingOnline = true);
@@ -154,48 +216,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
 
         await _rideService.setOnlineStatus(true, lat: lat, lng: lng);
 
-        // Start GPS tracking
         final uid = FirebaseAuth.instance.currentUser?.uid;
-        if (uid != null) {
-          _locationSub = Geolocator.getPositionStream(
-            locationSettings: const LocationSettings(
-              accuracy: LocationAccuracy.high,
-              distanceFilter: 20,
-            ),
-          ).listen((pos) async {
-            final now = DateTime.now();
-            if (_lastLocationUpdate != null &&
-                now.difference(_lastLocationUpdate!).inSeconds < 10) {
-              return;
-            }
-            _lastLocationUpdate = now;
-            try {
-              await FirebaseFirestore.instance
-                  .collection('drivers')
-                  .doc(uid)
-                  .update({
-                'lat': pos.latitude,
-                'lng': pos.longitude,
-                'updatedAt': now.toIso8601String(),
-              });
-            } catch (_) {}
-          });
-        }
-
-        // Start incoming ride stream
-        _ridesSub = _rideService.incomingRidesStream().listen(
-          (rides) {
-            if (mounted) {
-              setState(() {
-                _incoming = rides;
-                _streamError = false;
-              });
-            }
-          },
-          onError: (_) {
-            if (mounted) setState(() => _streamError = true);
-          },
-        );
+        if (uid != null) _startOnlineListeners(uid);
       } else {
         // Going offline — stop streams, clear incoming list, reset vehicle full
         await _rideService.setOnlineStatus(false);
@@ -214,6 +236,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         }
       }
 
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('driver_is_online', goingOnline);
       if (mounted) {
         setState(() {
           _isOnline = goingOnline;
@@ -236,34 +260,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       }
     } finally {
       if (mounted) setState(() => _togglingOnline = false);
-    }
-  }
-
-  Future<void> _toggleVehicleFull() async {
-    if (_togglingFull || !_isOnline) return;
-    setState(() => _togglingFull = true);
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    final newVal = !_isVehicleFull;
-    try {
-      await FirebaseFirestore.instance.collection('drivers').doc(uid).update({
-        'is_vehicle_full': newVal,
-      });
-      if (mounted) {
-        setState(() {
-          _isVehicleFull = newVal;
-        });
-      }
-    } catch (e, s) {
-      await LoggerService.error('DriverHome', 'toggle_vehicle_full_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('Something went wrong. Please try again.')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _togglingFull = false);
     }
   }
 
@@ -310,7 +306,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       case 2:
         return const TripHistoryScreen();
       case 3:
-        return const SupportScreen();
+        return const SettingsScreen();
       default:
         return _buildHome();
     }
@@ -320,87 +316,92 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 600),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeader(),
-              const SizedBox(height: 20),
-              _buildOnlineToggle(),
-              const SizedBox(height: 16),
-              _buildEarningsCard(),
-              const SizedBox(height: 12),
-              Row(children: [
-                Expanded(child: _buildRatingCard()),
-                const SizedBox(width: 12),
-                Expanded(child: _buildVehicleCard()),
-              ]),
-              const SizedBox(height: 20),
-              Row(children: [
-                Expanded(
-                    child: _QuickCard(
-                  icon: Icons.people_outline,
-                  label: 'Referrals',
-                  sub: 'Earn ₦500/driver',
-                  onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const ReferralScreen())),
-                )),
-                const SizedBox(width: 12),
-                Expanded(
-                    child: _QuickCard(
-                  icon: Icons.emoji_events_outlined,
-                  label: 'Incentives',
-                  sub: 'Active challenges',
-                  onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const IncentivesScreen())),
-                )),
-              ]),
-              const SizedBox(height: 12),
-              Row(children: [
-                Expanded(
-                    child: _QuickCard(
-                  icon: Icons.schedule,
-                  label: 'Peak Hours',
-                  sub: 'Best times to drive',
-                  onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const PeakHoursScreen())),
-                )),
-                const SizedBox(width: 12),
-                Expanded(
-                    child: _QuickCard(
-                  icon: Icons.star_outline,
-                  label: 'My Ratings',
-                  sub: '${_rating.toStringAsFixed(1)} avg',
-                  onTap: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const RatingsScreen())),
-                )),
-              ]),
-              const SizedBox(height: 20),
-              Text('Incoming Requests',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 12),
-              _buildIncoming(),
-              if (_recent.isNotEmpty) ...[
+        child: RefreshIndicator(
+          color: AppTheme.primary,
+          onRefresh: _refreshHome,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeader(),
                 const SizedBox(height: 20),
-                Text('Recent Trips',
+                _buildEarningsCard(),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(child: _buildRatingCard()),
+                  const SizedBox(width: 12),
+                  Expanded(child: _buildVehicleCard()),
+                ]),
+                const SizedBox(height: 20),
+                Row(children: [
+                  Expanded(
+                      child: _QuickCard(
+                    icon: Icons.people_outline,
+                    label: 'Referrals',
+                    sub: 'Earn ₦500/driver',
+                    onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const ReferralScreen())),
+                  )),
+                  const SizedBox(width: 12),
+                  Expanded(
+                      child: _QuickCard(
+                    icon: Icons.emoji_events_outlined,
+                    label: 'Incentives',
+                    sub: 'Active challenges',
+                    onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const IncentivesScreen())),
+                  )),
+                ]),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                      child: _QuickCard(
+                    icon: Icons.schedule,
+                    label: 'Peak Hours',
+                    sub: 'Best times to drive',
+                    onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const PeakHoursScreen())),
+                  )),
+                  const SizedBox(width: 12),
+                  Expanded(
+                      child: _QuickCard(
+                    icon: Icons.star_outline,
+                    label: 'My Ratings',
+                    sub: '${_rating.toStringAsFixed(1)} avg',
+                    onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const RatingsScreen())),
+                  )),
+                ]),
+                const SizedBox(height: 20),
+                Text('Incoming Requests',
                     style: Theme.of(context)
                         .textTheme
                         .titleMedium
                         ?.copyWith(fontWeight: FontWeight.w600)),
                 const SizedBox(height: 12),
-                ..._recent.map((r) => _RecentTile(ride: r)),
+                _buildIncoming(),
+                if (_recent.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Text('Recent Trips',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 12),
+                  ..._recent.map((r) => _RecentTile(ride: r)),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -418,19 +419,29 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(greeting,
-              style: TextStyle(color: cs.textSecondary, fontSize: 13)),
-          const SizedBox(height: 2),
-          Text(_driverName,
-              style:
-                  const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
-        ]),
+        Expanded(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(greeting,
+                style: TextStyle(color: cs.textSecondary, fontSize: 13)),
+            const SizedBox(height: 4),
+            Row(children: [
+              Flexible(
+                child: Text(_driverName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.w600)),
+              ),
+              const SizedBox(width: 10),
+              _buildOnlineToggle(),
+            ]),
+          ]),
+        ),
         Row(children: [
           IconButton(
             icon: Icon(Icons.settings_outlined, color: cs.textSecondary),
-            onPressed: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const SettingsScreen())),
+            onPressed: () => setState(() => _tab = 3),
           ),
           GestureDetector(
             onTap: () => Navigator.push(context,
@@ -465,149 +476,38 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   /// Hero online/offline toggle button — 3 states: OFFLINE / VEHICLE FULL / ONLINE
   Widget _buildOnlineToggle() {
     final cs = Theme.of(context).colorScheme;
+    final online = _isOnline && !_isUnderReview;
+    final statusColor = online ? cs.appAccent : cs.appRed;
 
-    // Under review — block going online
-    if (_isUnderReview) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: cs.appRed.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(20),
-          border:
-              Border.all(color: cs.appRed.withValues(alpha: 0.4), width: 1.5),
-        ),
-        child: Column(children: [
-          Icon(Icons.gpp_bad_outlined, color: cs.appRed, size: 36),
-          const SizedBox(height: 10),
-          Text('Your account is under review.',
-              style: TextStyle(
-                  color: cs.appRed, fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4),
-          Text('Contact support to resume driving.',
-              style: TextStyle(
-                  color: cs.appRed.withValues(alpha: 0.8), fontSize: 12)),
-        ]),
-      );
-    }
-
-    // Determine active color by state
-    final Color activeColor;
-    final String label;
-    final String sublabel;
-    final IconData stateIcon;
-    if (!_isOnline) {
-      activeColor = cs.textSecondary;
-      label = 'GO ONLINE';
-      sublabel = '🔴 OFFLINE — not visible, no requests';
-      stateIcon = Icons.wifi_off_rounded;
-    } else if (_isVehicleFull) {
-      activeColor = cs.appOrange;
-      label = 'SEATS AVAILABLE';
-      sublabel = '🟡 VEHICLE FULL — visible, no requests';
-      stateIcon = Icons.airline_seat_recline_normal;
-    } else {
-      activeColor = AppTheme.accent;
-      label = 'GO OFFLINE';
-      sublabel = '🟢 ONLINE — visible, accepting requests';
-      stateIcon = Icons.wifi_rounded;
-    }
-
-    return Column(children: [
-      // Main online/offline toggle
-      GestureDetector(
-        onTap: _togglingOnline ? null : _toggleOnline,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 300),
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 18),
-          decoration: BoxDecoration(
-            color: activeColor.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-                color: activeColor.withValues(alpha: 0.4), width: 1.5),
-          ),
-          child: Column(children: [
-            _togglingOnline
-                ? SizedBox(
-                    height: 36,
-                    width: 36,
-                    child: CircularProgressIndicator(
-                        color: activeColor, strokeWidth: 3))
-                : Container(
-                    width: 60,
-                    height: 60,
-                    decoration: BoxDecoration(
-                      color: activeColor.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: activeColor, width: 2),
-                    ),
-                    child: Icon(stateIcon, color: activeColor, size: 28),
-                  ),
-            const SizedBox(height: 10),
-            Text(label,
-                style: TextStyle(
-                    color: activeColor,
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.1)),
-            const SizedBox(height: 4),
-            Text(sublabel,
-                style: TextStyle(
-                    color: activeColor.withValues(alpha: 0.8), fontSize: 11)),
-          ]),
-        ),
+    return Container(
+      padding: const EdgeInsets.only(left: 8),
+      decoration: BoxDecoration(
+        color: statusColor.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: statusColor.withValues(alpha: 0.35)),
       ),
-      // Vehicle Full toggle — only shown when online
-      if (_isOnline) ...[
-        const SizedBox(height: 10),
-        GestureDetector(
-          onTap: _togglingFull ? null : _toggleVehicleFull,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: BoxDecoration(
-              color: _isVehicleFull
-                  ? cs.appOrange.withValues(alpha: 0.15)
-                  : cs.card,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: _isVehicleFull ? cs.appOrange : cs.border,
-                width: _isVehicleFull ? 1.5 : 0.5,
-              ),
-            ),
-            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              _togglingFull
-                  ? SizedBox(
-                      height: 18,
-                      width: 18,
-                      child: CircularProgressIndicator(
-                          color: cs.appOrange, strokeWidth: 2))
-                  : Icon(
-                      _isVehicleFull
-                          ? Icons.airline_seat_recline_normal
-                          : Icons.event_seat_outlined,
-                      color: _isVehicleFull ? cs.appOrange : cs.textSecondary,
-                      size: 20,
-                    ),
-              const SizedBox(width: 8),
-              Text(
-                _isVehicleFull
-                    ? 'VEHICLE FULL — Tap for Seats Available'
-                    : 'VEHICLE FULL',
-                style: TextStyle(
-                  color: _isVehicleFull ? cs.appOrange : cs.textSecondary,
-                  fontSize: 13,
-                  fontWeight:
-                      _isVehicleFull ? FontWeight.bold : FontWeight.normal,
-                ),
-              ),
-            ]),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 6),
+        Text(online ? 'ONLINE' : 'OFFLINE',
+            style: TextStyle(
+                color: statusColor, fontSize: 10, fontWeight: FontWeight.bold)),
+        Transform.scale(
+          scale: 0.72,
+          child: Switch(
+            value: online,
+            activeThumbColor: cs.appAccent,
+            onChanged: _isUnderReview || _togglingOnline
+                ? null
+                : (_) => _toggleOnline(),
           ),
         ),
-      ],
-    ]);
+      ]),
+    );
   }
 
   Widget _buildEarningsCard() => Container(
@@ -781,8 +681,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
               selected: _tab == 2,
               onTap: () => setState(() => _tab = 2)),
           _NavItem(
-              icon: Icons.help_outline_rounded,
-              label: 'Support',
+              icon: Icons.settings_outlined,
+              label: 'Settings',
               selected: _tab == 3,
               onTap: () => setState(() => _tab = 3)),
         ],

@@ -90,6 +90,8 @@ class _DriverCollectDetailsScreenState
               children: [
                 TextFormField(
                   controller: _nameCtrl,
+                  restorationId: 'driver_details_name',
+                  autofillHints: const [AutofillHints.name],
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Full Name'),
                   validator: (v) => v == null || v.trim().isEmpty
@@ -99,6 +101,8 @@ class _DriverCollectDetailsScreenState
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _passwordCtrl,
+                  restorationId: 'driver_details_password',
+                  autofillHints: const [AutofillHints.newPassword],
                   obscureText: _obscurePassword,
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
@@ -118,6 +122,8 @@ class _DriverCollectDetailsScreenState
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _confirmCtrl,
+                  restorationId: 'driver_details_confirm_password',
+                  autofillHints: const [AutofillHints.newPassword],
                   obscureText: _obscureConfirm,
                   textInputAction: TextInputAction.done,
                   decoration: InputDecoration(

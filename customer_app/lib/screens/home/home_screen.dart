@@ -1,42 +1,27 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared/shared.dart';
-import '../trips_screen.dart';
-import '../profile_screen.dart';
 import '../extra_screens.dart';
+import '../profile_screen.dart';
+import '../services_screen.dart';
+import '../trips_screen.dart';
 import '../../services/location_service.dart';
 import '../../services/pricing_service.dart';
-import '../../main.dart' show CustomerApp;
 import 'location_search_screen.dart';
 import '../ride/ride_request_screen.dart';
 
-// ═══════════════════════════════════════════════════════════════
-// HOME SCREEN COLOR CONSTANTS (dark-theme only, used internally)
-// ═══════════════════════════════════════════════════════════════
-class _HomeColors {
-  static const background = Color(0xFF0D0D1A);
-  static const surface = Color(0xFF111122);
-  static const card = Color(0xFF1A1A2E);
-  static const inputBg = Color(0xFF1E1E35);
-  static const primary = Color(0xFF6C63FF);
-  static const primaryLight = Color(0xFFA09BFF);
-  static const primaryGlow = Color(0x336C63FF);
-  static const accent = Color(0xFF3ECF8E);
+class _UberColors {
+  static const background = Color(0xFF000000);
+  static const surface = Color(0xFF1C1C1C);
+  static const surface2 = Color(0xFF2C2C2C);
+  static const amber = Color(0xFFF5A623);
   static const textPrimary = Color(0xFFFFFFFF);
-  static const textSecondary = Color(0xFF888888);
-  static const textHint = Color(0xFF555555);
-  static const divider = Color(0xFF222233);
-  static const border = Color(0xFF2D2D3D);
+  static const textSecondary = Color(0xFFAAAAAA);
+  static const inactive = Color(0xFF666666);
+  static const success = Color(0xFF34C759);
 }
 
-// ═══════════════════════════════════════════════════════════════
-// MAIN HOME SCREEN
-// ═══════════════════════════════════════════════════════════════
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -44,30 +29,13 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
-  int _selectedService = 0;
-  int _selectedVehicle = 0;
+class _HomeScreenState extends State<HomeScreen> {
   int _selectedTab = 0;
+  int _selectedVehicle = 0;
 
-  final _services = ['Ride', 'Food', 'Package', 'Grocery'];
-  final _vehicles = [
-    {'icon': '🚗', 'label': 'Car', 'price': '₦500 base', 'time': '3 min'},
-    {'icon': '🏍', 'label': 'Bike', 'price': '₦200 base', 'time': '2 min'},
-    {'icon': '🛺', 'label': 'Keke', 'price': '₦300 base', 'time': '4 min'},
-  ];
-
-  late AnimationController _pulseController;
-
-  GoogleMapController? _mapController;
   final _locationService = LocationService();
   final _pricingService = PricingService();
   Position? _currentPosition;
-  final LatLng _defaultLocation = const LatLng(6.5244, 3.3792); // Lagos
-
-  // Driver markers on map
-  final Set<Marker> _driverMarkers = {};
-  StreamSubscription? _driversSub;
-  int _nearbyDriverCount = 0;
 
   String? _pickupLocation;
   double? _pickupLat;
@@ -82,72 +50,26 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat(reverse: true);
-
-    _getCurrentLocation();
-    _listenToNearbyDrivers();
-    _listenToNearbyDrivers();
-
-    // Set dark status bar
     SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: _UberColors.surface,
+      systemNavigationBarIconBrightness: Brightness.light,
     ));
+    _getCurrentLocation();
   }
 
   Future<void> _getCurrentLocation() async {
     final position = await _locationService.getCurrentLocation();
     if (position != null && mounted) {
-      setState(() => _currentPosition = position);
-      _mapController?.animateCamera(
-        CameraUpdate.newLatLng(LatLng(position.latitude, position.longitude)),
-      );
-    }
-  }
-
-  void _listenToNearbyDrivers() {
-    _driversSub = FirebaseFirestore.instance
-        .collection('drivers')
-        .where('is_online', isEqualTo: true)
-        .where('status', isEqualTo: 'active')
-        .limit(30)
-        .snapshots()
-        .listen((snap) {
-      if (!mounted) return;
-      final markers = <Marker>{};
-      for (final doc in snap.docs) {
-        final d = doc.data();
-        final lat = (d['lat'] as num?)?.toDouble();
-        final lng = (d['lng'] as num?)?.toDouble();
-        if (lat == null || lng == null) continue;
-        final isFull = d['is_vehicle_full'] == true;
-        markers.add(Marker(
-          markerId: MarkerId(doc.id),
-          position: LatLng(lat, lng),
-          icon: isFull
-              ? BitmapDescriptor.defaultMarkerWithHue(
-                  BitmapDescriptor.hueOrange)
-              : BitmapDescriptor.defaultMarkerWithHue(
-                  BitmapDescriptor.hueGreen),
-          infoWindow: InfoWindow(
-            title: isFull
-                ? '🟡 FULL — ${d['name'] ?? 'Driver'}'
-                : '🟢 ${d['name'] ?? 'Driver'}',
-            snippet:
-                isFull ? 'Vehicle full — cannot accept rides' : 'Available',
-          ),
-        ));
-      }
       setState(() {
-        _driverMarkers
-          ..clear()
-          ..addAll(markers);
-        _nearbyDriverCount = markers.length;
+        _currentPosition = position;
+        _pickupLat ??= position.latitude;
+        _pickupLng ??= position.longitude;
+        _pickupLocation ??= 'Current location';
       });
-    }, onError: (_) {});
+      _calculateFare();
+    }
   }
 
   void _calculateFare() {
@@ -161,15 +83,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _destLat!,
         _destLng!,
       );
-
-      final selectedRideType = _selectedVehicle == 0
-          ? RideType.car
-          : _selectedVehicle == 1
-              ? RideType.bike
-              : RideType.keke;
-
-      final fare = _pricingService.calculateFare(selectedRideType, distance);
-
+      final fare = _pricingService.calculateFare(_selectedRideType, distance);
       setState(() {
         _distance = distance;
         _estimatedFare = fare;
@@ -177,18 +91,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     }
   }
 
-  @override
-  void dispose() {
-    _pulseController.dispose();
-    _mapController?.dispose();
-    _driversSub?.cancel();
-    super.dispose();
-  }
+  RideType get _selectedRideType => _selectedVehicle == 0
+      ? RideType.car
+      : _selectedVehicle == 1
+          ? RideType.bike
+          : RideType.keke;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: _HomeColors.background,
+      backgroundColor: _UberColors.background,
       body: SafeArea(
         child: Column(
           children: [
@@ -200,357 +112,111 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  // ─── TAB CONTENT ──────────────────────────────────────────────
   Widget _buildCurrentTab() {
     switch (_selectedTab) {
       case 1:
-        return const TripsScreen();
+        return const ServicesScreen();
       case 2:
-        return const _SettingsTab();
+        return const TripsScreen();
       case 3:
         return const ProfileScreen();
       default:
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final screenHeight = MediaQuery.of(context).size.height;
-            final isSmall = screenHeight < 750;
-            return SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHeader(),
-                  _buildServiceTabs(),
-                  _buildMapArea(mapHeight: isSmall ? 140.0 : 180.0),
-                  _buildLocationInputs(),
-                  _buildVehicleSelector(),
-                  _buildFareEstimate(),
-                  _buildBookButton(),
-                  const SizedBox(height: 16),
-                ],
-              ),
-            );
-          },
-        );
+        return _buildHomeTab();
     }
   }
 
-  // ─── HEADER ───────────────────────────────────────────────────
-  Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget _buildHomeTab() {
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Good afternoon,',
-                style: TextStyle(
-                  color: _HomeColors.textSecondary,
-                  fontSize: 13,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Row(
-                children: [
-                  Text(
-                    'Kings',
-                    style: const TextStyle(
-                      color: _HomeColors.textPrimary,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  const Text('👋', style: TextStyle(fontSize: 18)),
-                ],
-              ),
-            ],
-          ),
-          Row(
-            children: [
-              // Notification bell
-              GestureDetector(
-                onTap: () => showModalBottomSheet(
-                  context: context,
-                  backgroundColor: Colors.transparent,
-                  isScrollControlled: true,
-                  builder: (_) => const NotificationsPanel(),
-                ),
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: _HomeColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: _HomeColors.border, width: 0.5),
-                  ),
-                  child: Stack(
-                    children: [
-                      const Center(
-                        child: Icon(Icons.notifications_outlined,
-                            color: _HomeColors.textSecondary, size: 20),
-                      ),
-                      Positioned(
-                        top: 8,
-                        right: 8,
-                        child: Container(
-                          width: 7,
-                          height: 7,
-                          decoration: const BoxDecoration(
-                            color: _HomeColors.primary,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              // Avatar
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [_HomeColors.primary, _HomeColors.accent],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Center(
-                  child: Text(
-                    'K',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          _buildTopBar(),
+          const SizedBox(height: 22),
+          _buildSearchBar(),
+          const SizedBox(height: 18),
+          _buildPromoBanner(),
+          const SizedBox(height: 24),
+          _buildServicesHeader(),
+          const SizedBox(height: 12),
+          _buildServiceCards(),
+          const SizedBox(height: 22),
+          _buildLocationInputs(),
+          if (_estimatedFare != null) ...[
+            const SizedBox(height: 14),
+            _buildFareEstimate(),
+          ],
+          const SizedBox(height: 18),
+          _buildBookButton(),
         ],
       ),
     );
   }
 
-  // ─── SERVICE TABS ──────────────────────────────────────────────
-  Widget _buildServiceTabs() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Container(
-        decoration: BoxDecoration(
-          color: _HomeColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _HomeColors.border, width: 0.5),
+  Widget _buildTopBar() {
+    return const Center(
+      child: Text(
+        'RideApp',
+        style: TextStyle(
+          color: _UberColors.textPrimary,
+          fontSize: 20,
+          fontWeight: FontWeight.bold,
         ),
-        padding: const EdgeInsets.all(4),
+      ),
+    );
+  }
+
+  Widget _buildSearchBar() {
+    return GestureDetector(
+      onTap: () => _selectLocation(isPickup: false),
+      child: Container(
+        height: 54,
+        padding: const EdgeInsets.only(left: 18, right: 8),
+        decoration: BoxDecoration(
+          color: _UberColors.surface,
+          borderRadius: BorderRadius.circular(50),
+        ),
         child: Row(
-          children: List.generate(_services.length, (i) {
-            final selected = i == _selectedService;
-            return Expanded(
-              child: GestureDetector(
-                onTap: () {
-                  if (i == 0) {
-                    setState(() => _selectedService = 0);
-                  } else {
-                    final screens = [
-                      null,
-                      const FoodScreen(),
-                      const PackageScreen(),
-                      const GroceryScreen()
-                    ];
-                    Navigator.push(context,
-                        MaterialPageRoute(builder: (_) => screens[i]!));
-                  }
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  padding: const EdgeInsets.symmetric(vertical: 9),
-                  decoration: BoxDecoration(
-                    color: selected ? _HomeColors.primary : Colors.transparent,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    _services[i],
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color:
-                          selected ? Colors.white : _HomeColors.textSecondary,
-                      fontSize: 12,
-                      fontWeight:
-                          selected ? FontWeight.w600 : FontWeight.normal,
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }),
-        ),
-      ),
-    );
-  }
-
-  // ─── MAP AREA ──────────────────────────────────────────────────
-  Widget _buildMapArea({double mapHeight = 180}) {
-    final initialPosition = _currentPosition != null
-        ? LatLng(_currentPosition!.latitude, _currentPosition!.longitude)
-        : _defaultLocation;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: SizedBox(
-          height: mapHeight,
-          child: Stack(
-            children: [
-              kIsWeb
-                  ? Container(
-                      color: _HomeColors.surface,
-                      child: CustomPaint(
-                        painter: _HomeMapGridPainter(),
-                        child: const Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.map_outlined,
-                                  color: _HomeColors.primary, size: 32),
-                              SizedBox(height: 6),
-                              Text('Add Google Maps API key',
-                                  style: TextStyle(
-                                      color: _HomeColors.textSecondary,
-                                      fontSize: 11)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    )
-                  : GoogleMap(
-                      initialCameraPosition: CameraPosition(
-                        target: initialPosition,
-                        zoom: 14,
-                      ),
-                      markers: _driverMarkers,
-                      myLocationEnabled: true,
-                      myLocationButtonEnabled: false,
-                      zoomControlsEnabled: false,
-                      mapToolbarEnabled: false,
-                      onMapCreated: (controller) => _mapController = controller,
-                    ),
-
-              // Drivers nearby badge
-              Positioned(
-                top: 12,
-                right: 12,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: _HomeColors.primaryGlow,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                        color: _HomeColors.primary.withValues(alpha: 0.4),
-                        width: 0.5),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: const BoxDecoration(
-                          color: _HomeColors.accent,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        '$_nearbyDriverCount driver${_nearbyDriverCount == 1 ? '' : 's'} nearby',
-                        style: const TextStyle(
-                          color: _HomeColors.primaryLight,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // My location button
-              Positioned(
-                bottom: 12,
-                right: 12,
-                child: GestureDetector(
-                  onTap: _getCurrentLocation,
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: _HomeColors.card,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: _HomeColors.border, width: 0.5),
-                    ),
-                    child: const Icon(Icons.my_location,
-                        color: _HomeColors.primary, size: 18),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ─── LOCATION INPUTS ──────────────────────────────────────────
-  Widget _buildLocationInputs() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-      child: Container(
-        margin: const EdgeInsets.only(top: 14),
-        decoration: BoxDecoration(
-          color: _HomeColors.surface,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: _HomeColors.border, width: 0.5),
-        ),
-        padding: const EdgeInsets.all(16),
-        child: Column(
           children: [
-            _buildLocationRow(
-              icon: Icons.circle,
-              iconColor: _HomeColors.primary,
-              label: 'Pickup',
-              hint: 'Your current location',
-              hintColor: _HomeColors.textPrimary,
-              isPickup: true,
+            const Icon(Icons.search, color: _UberColors.textSecondary, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                _destination ?? 'Where to?',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: _destination == null
+                      ? _UberColors.textSecondary
+                      : _UberColors.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
-            Padding(
-              padding: const EdgeInsets.only(left: 4),
-              child: Row(
+            Container(
+              height: 38,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: _UberColors.surface2,
+                borderRadius: BorderRadius.circular(50),
+              ),
+              child: const Row(
                 children: [
-                  Container(
-                    width: 1,
-                    height: 20,
-                    color: _HomeColors.divider,
+                  Icon(Icons.calendar_today_outlined,
+                      color: _UberColors.textPrimary, size: 15),
+                  SizedBox(width: 6),
+                  Text(
+                    'Later',
+                    style: TextStyle(
+                      color: _UberColors.textPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
               ),
-            ),
-            _buildLocationRow(
-              icon: Icons.square_rounded,
-              iconColor: _HomeColors.accent,
-              label: 'Destination',
-              hint: 'Where to?',
-              hintColor: _HomeColors.textHint,
-              isPickup: false,
             ),
           ],
         ),
@@ -558,50 +224,231 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildLocationRow({
-    required IconData icon,
-    required Color iconColor,
-    required String label,
-    required String hint,
-    required Color hintColor,
-    required bool isPickup,
-  }) {
-    return GestureDetector(
-      onTap: () async {
-        final result = await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => LocationSearchScreen(
-              title: isPickup ? 'Pickup Location' : 'Destination',
-              initialValue: isPickup ? _pickupLocation : _destination,
-            ),
-          ),
-        );
-
-        if (result != null && mounted) {
-          setState(() {
-            if (isPickup) {
-              _pickupLocation = result['description'];
-              _pickupLat = result['lat'];
-              _pickupLng = result['lng'];
-            } else {
-              _destination = result['description'];
-              _destLat = result['lat'];
-              _destLng = result['lng'];
-            }
-          });
-          _calculateFare();
-        }
-      },
+  Widget _buildPromoBanner() {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: _UberColors.surface,
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: Row(
         children: [
-          Icon(icon, color: iconColor, size: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Book a ride in seconds',
+                  style: TextStyle(
+                    color: _UberColors.textPrimary,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Fast pickups, upfront fares, and reliable drivers nearby.',
+                  style: TextStyle(
+                    color: _UberColors.textSecondary,
+                    fontSize: 14,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                GestureDetector(
+                  onTap: () => _selectLocation(isPickup: false),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: _UberColors.surface2,
+                      borderRadius: BorderRadius.circular(50),
+                    ),
+                    child: const Text(
+                      'Book now',
+                      style: TextStyle(
+                        color: _UberColors.textPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
           const SizedBox(width: 12),
+          const Icon(Icons.directions_car,
+              size: 80, color: _UberColors.amber),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildServicesHeader() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        const Text(
+          'Our Services',
+          style: TextStyle(
+            color: _UberColors.textPrimary,
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        GestureDetector(
+          onTap: () => setState(() => _selectedTab = 1),
+          child: const Text(
+            'See all',
+            style: TextStyle(
+              color: _UberColors.amber,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildServiceCards() {
+    final services = [
+      (Icons.directions_car_filled_rounded, 'Ride', () {
+        setState(() => _selectedVehicle = 0);
+        _calculateFare();
+      }),
+      (Icons.local_shipping_outlined, 'Delivery', () {
+        setState(() => _selectedVehicle = 1);
+        _calculateFare();
+      }),
+      (Icons.shopping_bag_outlined, 'Package', () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const PackageScreen()),
+        );
+      }),
+      (Icons.restaurant_rounded, 'Food', () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const FoodScreen()),
+        );
+      }),
+    ];
+
+    return SizedBox(
+      height: 110,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: services.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (_, index) {
+          final service = services[index];
+          final selected = index == _selectedVehicle && index < 2;
+          return GestureDetector(
+            onTap: service.$3,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: 100,
+              height: 110,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: _UberColors.surface,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: _UberColors.amber.withValues(alpha: 0.22),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        )
+                      ]
+                    : null,
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(service.$1, color: _UberColors.textPrimary, size: 34),
+                  const SizedBox(height: 14),
+                  Text(
+                    service.$2,
+                    style: const TextStyle(
+                      color: _UberColors.textPrimary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildLocationInputs() {
+    return Stack(
+      children: [
+        Positioned(
+          left: 13,
+          top: 32,
+          bottom: 32,
+          child: Container(width: 1, color: _UberColors.surface2),
+        ),
+        Column(
+          children: [
+            _buildLocationCard(
+              isPickup: true,
+              dotColor: _UberColors.success,
+              label: 'Pickup',
+              value: _pickupLocation ??
+                  (_currentPosition == null
+                      ? 'Set pickup location'
+                      : 'Current location'),
+            ),
+            const SizedBox(height: 10),
+            _buildLocationCard(
+              isPickup: false,
+              dotColor: _UberColors.textSecondary,
+              label: 'Destination',
+              value: _destination ?? 'Where to?',
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLocationCard({
+    required bool isPickup,
+    required Color dotColor,
+    required String label,
+    required String value,
+  }) {
+    final hasValue = isPickup ? _pickupLocation != null : _destination != null;
+    return GestureDetector(
+      onTap: () => _selectLocation(isPickup: isPickup),
+      child: Row(
+        children: [
+          Container(
+            width: 26,
+            height: 26,
+            alignment: Alignment.center,
+            color: _UberColors.background,
+            child: Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+            ),
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
               decoration: BoxDecoration(
-                color: _HomeColors.inputBg,
+                color: _UberColors.surface,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
@@ -610,21 +457,22 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   Text(
                     label,
                     style: const TextStyle(
-                      color: _HomeColors.textSecondary,
-                      fontSize: 10,
+                      color: _UberColors.textSecondary,
+                      fontSize: 11,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   Text(
-                    (isPickup ? _pickupLocation : _destination) ?? hint,
-                    style: TextStyle(
-                      color: (isPickup ? _pickupLocation : _destination) != null
-                          ? _HomeColors.textPrimary
-                          : hintColor,
-                      fontSize: 13,
-                    ),
+                    value,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: hasValue
+                          ? _UberColors.textPrimary
+                          : _UberColors.textSecondary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
               ),
@@ -635,377 +483,175 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  // ─── VEHICLE SELECTOR ─────────────────────────────────────────
-  Widget _buildVehicleSelector() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      child: Row(
-        children: List.generate(_vehicles.length, (i) {
-          final selected = i == _selectedVehicle;
-          final v = _vehicles[i];
-          return Expanded(
-            child: GestureDetector(
-              onTap: () {
-                setState(() => _selectedVehicle = i);
-                _calculateFare();
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                margin: EdgeInsets.only(right: i < 2 ? 8 : 0),
-                padding:
-                    const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-                decoration: BoxDecoration(
-                  color: selected ? _HomeColors.surface : _HomeColors.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: selected ? _HomeColors.primary : _HomeColors.border,
-                    width: selected ? 1.5 : 0.5,
-                  ),
-                ),
-                child: Column(
-                  children: [
-                    Text(v['icon']!, style: const TextStyle(fontSize: 22)),
-                    const SizedBox(height: 6),
-                    Text(
-                      v['label']!,
-                      style: TextStyle(
-                        color: selected
-                            ? _HomeColors.textPrimary
-                            : _HomeColors.textSecondary,
-                        fontSize: 12,
-                        fontWeight:
-                            selected ? FontWeight.w600 : FontWeight.normal,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      v['price']!,
-                      style: TextStyle(
-                        color: selected
-                            ? _HomeColors.primaryLight
-                            : _HomeColors.textHint,
-                        fontSize: 9,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: selected
-                            ? _HomeColors.primaryGlow
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        v['time']!,
-                        style: TextStyle(
-                          color: selected
-                              ? _HomeColors.primaryLight
-                              : _HomeColors.textHint,
-                          fontSize: 9,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        }),
+  Future<void> _selectLocation({required bool isPickup}) async {
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => LocationSearchScreen(
+          title: isPickup ? 'Pickup Location' : 'Destination',
+          initialValue: isPickup ? _pickupLocation : _destination,
+        ),
       ),
     );
+
+    if (result != null && mounted) {
+      setState(() {
+        if (isPickup) {
+          _pickupLocation = result['description'];
+          _pickupLat = result['lat'];
+          _pickupLng = result['lng'];
+        } else {
+          _destination = result['description'];
+          _destLat = result['lat'];
+          _destLng = result['lng'];
+        }
+      });
+      _calculateFare();
+    }
   }
 
-  // ─── FARE ESTIMATE ────────────────────────────────────────────
   Widget _buildFareEstimate() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: _HomeColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _HomeColors.border, width: 0.5),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.info_outline,
-                color: _HomeColors.textSecondary, size: 16),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (_estimatedFare != null) ...[
-                    Text(
-                      'Estimated fare: ${AppConstants.currency}${_estimatedFare!.toStringAsFixed(0)}',
-                      style: const TextStyle(
-                        color: _HomeColors.textPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (_distance != null)
-                      Text(
-                        'Distance: ${_distance!.toStringAsFixed(1)} km',
-                        style: const TextStyle(
-                          color: _HomeColors.textSecondary,
-                          fontSize: 10,
-                        ),
-                      ),
-                  ] else
-                    const Text(
-                      'No surge pricing — flat rate',
-                      style: TextStyle(
-                        color: _HomeColors.textSecondary,
-                        fontSize: 11,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: _HomeColors.accent.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text(
-                'Flat rate',
-                style: TextStyle(
-                  color: _HomeColors.accent,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _UberColors.surface,
+        borderRadius: BorderRadius.circular(16),
       ),
-    );
-  }
-
-  // ─── BOOK BUTTON ──────────────────────────────────────────────
-  Widget _buildBookButton() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-      child: GestureDetector(
-        onTap: () {
-          if (_pickupLat == null ||
-              _destLat == null ||
-              _estimatedFare == null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                  content: Text('Please select pickup and destination')),
-            );
-            return;
-          }
-
-          final selectedRideType = _selectedVehicle == 0
-              ? RideType.car
-              : _selectedVehicle == 1
-                  ? RideType.bike
-                  : RideType.keke;
-
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => RideRequestScreen(
-                pickupLocation: _pickupLocation!,
-                pickupLat: _pickupLat!,
-                pickupLng: _pickupLng!,
-                destination: _destination!,
-                destLat: _destLat!,
-                destLng: _destLng!,
-                rideType: selectedRideType,
-                fare: _estimatedFare!,
-              ),
-            ),
-          );
-        },
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          decoration: BoxDecoration(
-            color: _HomeColors.primary,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: const Center(
+      child: Row(
+        children: [
+          const Icon(Icons.receipt_long_outlined,
+              color: _UberColors.textSecondary, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
             child: Text(
-              'Find a Ride',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.3,
+              _distance == null
+                  ? 'Upfront fare ready'
+                  : '${_distance!.toStringAsFixed(1)} km trip',
+              style: const TextStyle(
+                color: _UberColors.textSecondary,
+                fontSize: 14,
               ),
             ),
           ),
+          Text(
+            '${AppConstants.currency}${_estimatedFare!.toStringAsFixed(0)}',
+            style: const TextStyle(
+              color: _UberColors.textPrimary,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBookButton() {
+    return SizedBox(
+      width: double.infinity,
+      height: 54,
+      child: ElevatedButton(
+        onPressed: _bookRide,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: _UberColors.textPrimary,
+          foregroundColor: _UberColors.background,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(50),
+          ),
+        ),
+        child: const Text(
+          'Book Ride',
+          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
       ),
     );
   }
 
-  // ─── BOTTOM NAV ───────────────────────────────────────────────
+  void _bookRide() {
+    if (_pickupLat == null || _destLat == null || _estimatedFare == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select pickup and destination')),
+      );
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => RideRequestScreen(
+          pickupLocation: _pickupLocation!,
+          pickupLat: _pickupLat!,
+          pickupLng: _pickupLng!,
+          destination: _destination!,
+          destLat: _destLat!,
+          destLng: _destLng!,
+          rideType: _selectedRideType,
+          fare: _estimatedFare!,
+        ),
+      ),
+    );
+  }
+
   Widget _buildBottomNav() {
     final tabs = [
-      {'icon': Icons.home_rounded, 'label': 'Home'},
-      {'icon': Icons.history_rounded, 'label': 'Trips'},
-      {'icon': Icons.settings_outlined, 'label': 'Settings'},
-      {'icon': Icons.person_outline_rounded, 'label': 'Profile'},
+      (Icons.home_rounded, 'Home'),
+      (Icons.grid_view_rounded, 'Services'),
+      (Icons.receipt_long_outlined, 'Activity'),
+      (Icons.person_outline_rounded, 'Account'),
     ];
 
     return Container(
-      decoration: BoxDecoration(
-        color: _HomeColors.surface,
-        border: Border(
-          top: BorderSide(color: _HomeColors.divider, width: 0.5),
-        ),
+      decoration: const BoxDecoration(
+        color: _UberColors.surface,
+        border: Border(top: BorderSide(color: _UberColors.surface2, width: 1)),
       ),
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: List.generate(tabs.length, (i) {
-          final selected = i == _selectedTab;
-          return GestureDetector(
-            onTap: () => setState(() => _selectedTab = i),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                  decoration: BoxDecoration(
-                    color:
-                        selected ? _HomeColors.primaryGlow : Colors.transparent,
-                    borderRadius: BorderRadius.circular(10),
+        children: List.generate(tabs.length, (index) {
+          final selected = _selectedTab == index;
+          final tab = tabs[index];
+          return Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _selectedTab = index),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: 46,
+                    height: 30,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: selected ? _UberColors.surface2 : Colors.transparent,
+                      borderRadius: BorderRadius.circular(50),
+                    ),
+                    child: Icon(
+                      tab.$1,
+                      color: selected
+                          ? _UberColors.textPrimary
+                          : _UberColors.inactive,
+                      size: 22,
+                    ),
                   ),
-                  child: Icon(
-                    tabs[i]['icon'] as IconData,
-                    color: selected
-                        ? _HomeColors.primary
-                        : _HomeColors.textSecondary,
-                    size: 22,
+                  const SizedBox(height: 4),
+                  Text(
+                    tab.$2,
+                    style: TextStyle(
+                      color: selected
+                          ? _UberColors.textPrimary
+                          : _UberColors.inactive,
+                      fontSize: 11,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  tabs[i]['label'] as String,
-                  style: TextStyle(
-                    color: selected
-                        ? _HomeColors.primary
-                        : _HomeColors.textSecondary,
-                    fontSize: 10,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           );
         }),
-      ),
-    );
-  }
-}
-
-class _HomeMapGridPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final grid = Paint()
-      ..color = const Color(0xFF15152A)
-      ..strokeWidth = 1;
-    final road = Paint()
-      ..color = const Color(0xFF1E1E35)
-      ..strokeWidth = 6
-      ..strokeCap = StrokeCap.round;
-    for (double x = 0; x < size.width; x += 30) {
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), grid);
-    }
-    for (double y = 0; y < size.height; y += 30) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
-    }
-    canvas.drawLine(Offset(0, size.height * 0.4),
-        Offset(size.width, size.height * 0.4), road);
-    canvas.drawLine(Offset(size.width * 0.3, 0),
-        Offset(size.width * 0.3, size.height), road);
-    canvas.drawLine(Offset(size.width * 0.7, 0),
-        Offset(size.width * 0.7, size.height), road);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter _) => false;
-}
-
-// ─── SETTINGS TAB ─────────────────────────────────────────────
-class _SettingsTab extends StatefulWidget {
-  const _SettingsTab();
-  @override
-  State<_SettingsTab> createState() => _SettingsTabState();
-}
-
-class _SettingsTabState extends State<_SettingsTab> {
-  bool _isDark = true;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _isDark = Theme.of(context).brightness == Brightness.dark;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final bg = theme.scaffoldBackgroundColor;
-    final cardColor = theme.cardColor;
-    final primary = theme.colorScheme.primary;
-    final onSurface = theme.colorScheme.onSurface;
-    final textSec = theme.textTheme.bodySmall?.color ?? Colors.grey;
-    final border = theme.dividerColor;
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: AppBar(title: const Text('Settings'), backgroundColor: bg),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: cardColor,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: border, width: 0.5),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(children: [
-                  Icon(_isDark ? Icons.dark_mode : Icons.light_mode,
-                      color: primary, size: 22),
-                  const SizedBox(width: 12),
-                  Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(_isDark ? 'Dark Mode' : 'Light Mode',
-                            style: TextStyle(
-                                color: onSurface, fontWeight: FontWeight.w600)),
-                        Text('Tap to switch theme',
-                            style: TextStyle(color: textSec, fontSize: 12)),
-                      ]),
-                ]),
-                Switch(
-                  value: _isDark,
-                  activeThumbColor: primary,
-                  onChanged: (val) {
-                    setState(() => _isDark = val);
-                    final mode = val ? ThemeMode.dark : ThemeMode.light;
-                    CustomerApp.of(context)?.setThemeMode(mode);
-                  },
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

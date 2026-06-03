@@ -167,33 +167,59 @@ class _AdminShellState extends State<AdminShell> {
                 // Top bar
                 Container(
                   height: 60,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
                   decoration: const BoxDecoration(
                     color: kSurface,
                     border:
                         Border(bottom: BorderSide(color: kBorder, width: 0.5)),
                   ),
-                  child: Row(children: [
-                    Text(_items[_selected].$2,
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600)),
-                    const Spacer(),
-                    Text(AdminService.currentUser?.email ?? '',
-                        style: const TextStyle(color: kTextSec, fontSize: 12)),
-                    const SizedBox(width: 12),
-                    TextButton.icon(
-                      onPressed: () async {
-                        final router = GoRouter.of(context);
-                        await AdminService.logout();
-                        router.go('/login');
-                      },
-                      icon: const Icon(Icons.logout, size: 16, color: kRed),
-                      label: const Text('Logout',
-                          style: TextStyle(color: kRed, fontSize: 12)),
-                    ),
-                  ]),
+                  child: LayoutBuilder(builder: (context, constraints) {
+                    final compact = constraints.maxWidth < 440;
+                    return Padding(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: compact ? 8 : 20),
+                      child: Row(children: [
+                        Expanded(
+                          child: Text(
+                            _items[_selected].$2,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        if (!compact) ...[
+                          const SizedBox(width: 12),
+                          Flexible(
+                            child: Text(
+                              AdminService.currentUser?.email ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  color: kTextSec, fontSize: 12),
+                            ),
+                          ),
+                        ],
+                        SizedBox(width: compact ? 4 : 12),
+                        if (compact)
+                          IconButton(
+                            tooltip: 'Logout',
+                            onPressed: _logout,
+                            icon:
+                                const Icon(Icons.logout, size: 16, color: kRed),
+                          )
+                        else
+                          TextButton.icon(
+                            onPressed: _logout,
+                            icon:
+                                const Icon(Icons.logout, size: 16, color: kRed),
+                            label: const Text('Logout',
+                                style: TextStyle(color: kRed, fontSize: 12)),
+                          ),
+                      ]),
+                    );
+                  }),
                 ),
                 // Screen content
                 Expanded(child: _screens[_selected]),
@@ -203,5 +229,11 @@ class _AdminShellState extends State<AdminShell> {
         ],
       ),
     );
+  }
+
+  Future<void> _logout() async {
+    final router = GoRouter.of(context);
+    await AdminService.logout();
+    router.go('/login');
   }
 }

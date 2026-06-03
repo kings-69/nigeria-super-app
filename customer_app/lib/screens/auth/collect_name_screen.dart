@@ -75,7 +75,6 @@ class _CollectDetailsScreenState extends State<CollectDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Complete Signup')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -84,8 +83,14 @@ class _CollectDetailsScreenState extends State<CollectDetailsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const Text('Complete Signup', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                const Text('Add your account details', style: TextStyle(color: Color(0xFFAAAAAA), fontSize: 14)),
+                const SizedBox(height: 28),
                 TextFormField(
                   controller: _nameCtrl,
+                  restorationId: 'customer_details_name',
+                  autofillHints: const [AutofillHints.name],
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Full Name'),
                   validator: (v) => v == null || v.trim().isEmpty
@@ -95,6 +100,8 @@ class _CollectDetailsScreenState extends State<CollectDetailsScreen> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _passwordCtrl,
+                  restorationId: 'customer_details_password',
+                  autofillHints: const [AutofillHints.newPassword],
                   obscureText: _obscurePassword,
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
@@ -114,6 +121,8 @@ class _CollectDetailsScreenState extends State<CollectDetailsScreen> {
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _confirmCtrl,
+                  restorationId: 'customer_details_confirm_password',
+                  autofillHints: const [AutofillHints.newPassword],
                   obscureText: _obscureConfirm,
                   textInputAction: TextInputAction.done,
                   decoration: InputDecoration(

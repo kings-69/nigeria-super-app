@@ -38,7 +38,10 @@ class _SupportScreenState extends State<SupportScreen> {
 
   Future<void> _loadTickets() async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
+    if (uid == null) {
+      if (mounted) setState(() => _tickets = []);
+      return;
+    }
     try {
       final snap = await FirebaseFirestore.instance
           .collection('support_tickets')
@@ -50,8 +53,9 @@ class _SupportScreenState extends State<SupportScreen> {
         setState(() => _tickets = snap.docs.map((d) => d.data()).toList());
       }
     } catch (e, s) {
-      LoggerService.error('SupportScreen', 'load_tickets_failed',
+      await LoggerService.error('SupportScreen', 'load_tickets_failed',
           errorMessage: e.toString(), stackTrace: s);
+      if (mounted) setState(() => _tickets = []);
     }
   }
 
@@ -94,8 +98,7 @@ class _SupportScreenState extends State<SupportScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(
-          title: const Text('Support'), automaticallyImplyLeading: false),
+      appBar: AppBar(title: const Text('Support')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -142,14 +145,21 @@ class _SupportScreenState extends State<SupportScreen> {
                               style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ),
-                  if (_tickets.isNotEmpty) ...[
-                    const SizedBox(height: 28),
-                    const Text('My Tickets',
-                        style: TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 12),
+                  const SizedBox(height: 28),
+                  const Text('My Tickets',
+                      style:
+                          TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 12),
+                  if (_tickets.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      child: Center(
+                        child: Text('No support tickets yet',
+                            style: TextStyle(color: cs.textSecondary)),
+                      ),
+                    )
+                  else
                     ..._tickets.map((t) => _TicketTile(data: t)),
-                  ],
                 ],
               ),
             ),

@@ -21,15 +21,10 @@ void main() async {
   runApp(const AdminApp());
 }
 
-// Set to true by dev bypass login
-bool adminDevSession = false;
-
 final _router = GoRouter(
   initialLocation: '/login',
   redirect: (context, state) async {
     final isLogin = state.matchedLocation == '/login';
-    if (adminDevSession) return isLogin ? '/dashboard' : null;
-
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return isLogin ? null : '/login';
     final isAdmin = await AdminService.isAdmin(user.uid);

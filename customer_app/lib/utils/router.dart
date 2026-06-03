@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
@@ -14,16 +15,12 @@ bool get _isFirebaseSupported =>
     defaultTargetPlatform == TargetPlatform.android ||
     defaultTargetPlatform == TargetPlatform.iOS;
 
-// DEV BYPASS — set to false before launch
-// ⚠️ TODO: REMOVE BEFORE LAUNCH — set to false in production.
-const bool kDevBypass = true;
-
 final appRouter = GoRouter(
   initialLocation: '/register',
-  redirect: (context, state) {
-    final isLoggedIn = _isFirebaseSupported
-        ? FirebaseAuth.instance.currentUser != null
-        : kDevBypass;
+  redirect: (context, state) async {
+    final user =
+        _isFirebaseSupported ? FirebaseAuth.instance.currentUser : null;
+    final isLoggedIn = user != null;
 
     final loc = state.matchedLocation;
     final isAuthRoute = loc == '/' ||
@@ -34,6 +31,16 @@ final appRouter = GoRouter(
         loc == '/collect-details';
 
     if (!isLoggedIn && !isAuthRoute) return '/login';
+    if (isLoggedIn && !isAuthRoute) {
+      final profile = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+      if (!profile.exists || profile.data()?['role'] != 'customer') {
+        await FirebaseAuth.instance.signOut();
+        return '/login';
+      }
+    }
     if (isLoggedIn && loc == '/') return '/home';
     if (isLoggedIn && (loc == '/login' || loc == '/register')) return '/home';
 

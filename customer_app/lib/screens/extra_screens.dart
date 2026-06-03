@@ -179,13 +179,14 @@ class _BusinessDeliveryScreen extends StatelessWidget {
     final bg = Theme.of(context).scaffoldBackgroundColor;
     return Scaffold(
       backgroundColor: bg,
-      appBar: AppBar(title: Text(title)),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              Text(title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 28),
               Icon(Icons.business_center_outlined, size: 72, color: primary),
               const SizedBox(height: 24),
               Text('Business Delivery',

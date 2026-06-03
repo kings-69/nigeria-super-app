@@ -679,6 +679,7 @@ class _CreateUserFormState extends State<_CreateUserForm> {
           'name': _name.text.trim(),
           'phone': _phone.text.trim(),
           'email': _email.text.trim(),
+          'role': 'driver',
           'vehicle_type': _vehicleType,
           'vehicle_plate': _plate.text.trim().toUpperCase(),
           'status': 'pending',
@@ -696,6 +697,7 @@ class _CreateUserFormState extends State<_CreateUserForm> {
           'name': _name.text.trim(),
           'phone': _phone.text.trim(),
           'email': _email.text.trim(),
+          'role': 'customer',
           'account_status': 'active',
           'wallet_balance': 0.0,
           'referral_code': uid.substring(0, 8).toUpperCase(),
@@ -748,21 +750,31 @@ class _CreateUserFormState extends State<_CreateUserForm> {
             const SizedBox(width: 12),
             Expanded(
                 child: _Field(_phone, 'Phone Number',
-                    keyboard: TextInputType.phone,
-                    validator: (v) => v!.isEmpty ? 'Required' : null)),
+                    keyboard: TextInputType.phone, validator: (v) {
+              final phone = v?.trim().replaceAll(RegExp(r'[\s()-]'), '') ?? '';
+              if (phone.isEmpty) return 'Required';
+              return RegExp(r'^(?:\+234[0-9]{10}|0[0-9]{10})$').hasMatch(phone)
+                  ? null
+                  : 'Invalid Nigerian phone';
+            })),
           ]),
           const SizedBox(height: 12),
           Row(children: [
             Expanded(
                 child: _Field(_email, 'Email',
-                    keyboard: TextInputType.emailAddress,
-                    validator: (v) => v!.isEmpty ? 'Required' : null)),
+                    keyboard: TextInputType.emailAddress, validator: (v) {
+              final email = v?.trim() ?? '';
+              if (email.isEmpty) return 'Required';
+              return RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)
+                  ? null
+                  : 'Invalid email';
+            })),
             const SizedBox(width: 12),
             Expanded(
                 child: _Field(_pass, 'Password',
                     obscure: true,
                     validator: (v) =>
-                        (v?.length ?? 0) < 6 ? 'Min 6 characters' : null)),
+                        (v?.length ?? 0) < 8 ? 'Min 8 characters' : null)),
           ]),
           const SizedBox(height: 12),
           Row(children: [
@@ -834,6 +846,8 @@ class _Field extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextFormField(
         controller: ctrl,
+        restorationId:
+            'admin_create_${label.toLowerCase().replaceAll(' ', '_')}',
         keyboardType: keyboard,
         obscureText: obscure,
         style: const TextStyle(color: Colors.white),

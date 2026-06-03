@@ -12,6 +12,7 @@ class DriverProfileScreen extends StatefulWidget {
 class _DriverProfileScreenState extends State<DriverProfileScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _plateController = TextEditingController();
   bool _editing = false;
   bool _loading = true;
@@ -28,6 +29,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
+    _phoneController.dispose();
     _plateController.dispose();
     super.dispose();
   }
@@ -47,6 +49,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
           _data = d;
           _nameController.text = d['name'] ?? '';
           _emailController.text = d['email'] ?? '';
+          _phoneController.text = d['phone'] ?? '';
           _plateController.text = d['vehicle_plate'] ?? '';
           _loading = false;
         });
@@ -64,6 +67,7 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
       await FirebaseFirestore.instance.collection('drivers').doc(uid).update({
         'name': _nameController.text.trim(),
         'email': _emailController.text.trim(),
+        'phone': _phoneController.text.trim(),
         'vehicle_plate': _plateController.text.trim().toUpperCase(),
       });
       if (mounted) {
@@ -168,6 +172,10 @@ class _DriverProfileScreenState extends State<DriverProfileScreen> {
                         _buildField(context, 'Email', _emailController,
                             enabled: _editing,
                             keyboardType: TextInputType.emailAddress),
+                        const SizedBox(height: 12),
+                        _buildField(context, 'Phone Number', _phoneController,
+                            enabled: _editing,
+                            keyboardType: TextInputType.phone),
                         const SizedBox(height: 12),
                         _buildField(context, 'Plate Number', _plateController,
                             enabled: _editing),

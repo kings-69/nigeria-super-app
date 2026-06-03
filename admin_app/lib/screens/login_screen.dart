@@ -98,8 +98,17 @@ class _LoginScreenState extends State<LoginScreen> {
                     keyboardType: TextInputType.emailAddress,
                     style: const TextStyle(color: Colors.white),
                     decoration: const InputDecoration(labelText: 'Email'),
-                    validator: (v) =>
-                        v == null || v.isEmpty ? 'Required' : null,
+                    autofillHints: const [AutofillHints.email],
+                    restorationId: 'admin_login_email',
+                    validator: (v) {
+                      final email = v?.trim() ?? '';
+                      if (email.isEmpty) return 'Required';
+                      if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+                          .hasMatch(email)) {
+                        return 'Enter a valid email';
+                      }
+                      return null;
+                    },
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
@@ -107,8 +116,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     obscureText: true,
                     style: const TextStyle(color: Colors.white),
                     decoration: const InputDecoration(labelText: 'Password'),
-                    validator: (v) =>
-                        v == null || v.isEmpty ? 'Required' : null,
+                    autofillHints: const [AutofillHints.password],
+                    restorationId: 'admin_login_password',
+                    validator: (v) {
+                      if (v == null || v.isEmpty) return 'Required';
+                      if (v.length < 8) return 'Use at least 8 characters';
+                      return null;
+                    },
                     onFieldSubmitted: (_) => _login(),
                   ),
                   if (_error != null) ...[

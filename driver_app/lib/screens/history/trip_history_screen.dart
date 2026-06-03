@@ -81,18 +81,42 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
                   ),
                 ),
                 Expanded(
-                  child: _loading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _filtered.isEmpty
-                          ? Center(
-                              child: Text('No trips yet',
-                                  style: TextStyle(color: cs.textSecondary)))
-                          : ListView.builder(
-                              padding: const EdgeInsets.all(16),
-                              itemCount: _filtered.length,
-                              itemBuilder: (_, i) =>
-                                  _TripTile(ride: _filtered[i]),
-                            ),
+                  child: RefreshIndicator(
+                    color: AppTheme.primary,
+                    onRefresh: _load,
+                    child: _loading
+                        ? ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            children: const [
+                              SizedBox(
+                                height: 280,
+                                child:
+                                    Center(child: CircularProgressIndicator()),
+                              ),
+                            ],
+                          )
+                        : _filtered.isEmpty
+                            ? ListView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                children: [
+                                  SizedBox(
+                                    height: 280,
+                                    child: Center(
+                                      child: Text('No trips yet',
+                                          style: TextStyle(
+                                              color: cs.textSecondary)),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : ListView.builder(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.all(16),
+                                itemCount: _filtered.length,
+                                itemBuilder: (_, i) =>
+                                    _TripTile(ride: _filtered[i]),
+                              ),
+                  ),
                 ),
               ],
             ),

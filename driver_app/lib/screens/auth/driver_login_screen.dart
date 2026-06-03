@@ -4,7 +4,6 @@ import 'package:go_router/go_router.dart';
 import '../../services/driver_auth_service.dart';
 import '../../services/driver_notification_service.dart';
 import '../../services/driver_social_auth_service.dart';
-import '../../utils/driver_router.dart';
 import '../../utils/responsive.dart';
 import '../../widgets/social_sign_in_buttons.dart';
 
@@ -93,21 +92,26 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
     if (mounted) context.go('/home');
   }
 
+  String? _normalizedNigerianPhone(String value) {
+    final phone = value.trim().replaceAll(RegExp(r'[\s()-]'), '');
+    if (RegExp(r'^\+234[0-9]{10}$').hasMatch(phone)) return phone;
+    if (RegExp(r'^0[0-9]{10}$').hasMatch(phone)) {
+      return '+234${phone.substring(1)}';
+    }
+    if (RegExp(r'^[0-9]{10}$').hasMatch(phone)) return '+234$phone';
+    return null;
+  }
+
+  bool _isValidEmail(String value) =>
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value.trim());
+
   Future<void> _sendOTP() async {
     if (!_formKey.currentState!.validate()) return;
-    final phone = _phoneController.text.trim();
-
-    // TODO: REMOVE BEFORE LAUNCH — dev bypass skips Firebase OTP verification.
-    if (phone == '0000000000') {
-      devSessionActive = true;
-      await DriverNotificationService.init();
-      if (mounted) context.go('/home');
-      return;
-    }
+    final phone = _normalizedNigerianPhone(_phoneController.text)!;
 
     setState(() => _isLoading = true);
     await _auth.sendOTP(
-      phoneNumber: '+234$phone',
+      phoneNumber: phone,
       onCodeSent: (_) {
         if (mounted) {
           setState(() {
@@ -141,7 +145,7 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
       return;
     }
     final otp = _otpController.text.trim();
-    if (otp.length != 6) {
+    if (!RegExp(r'^[0-9]{6}$').hasMatch(otp)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter the 6-digit OTP')),
       );
@@ -205,7 +209,7 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
 
   Future<void> _sendPasswordReset() async {
     final email = _emailController.text.trim();
-    if (email.isEmpty || !email.contains('@')) {
+    if (!_isValidEmail(email)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter your email address first.')),
       );
@@ -270,6 +274,8 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         TextFormField(
           controller: _phoneController,
+          restorationId: 'driver_login_phone',
+          autofillHints: const [AutofillHints.telephoneNumber],
           keyboardType: TextInputType.phone,
           maxLength: 11,
           textInputAction: TextInputAction.done,
@@ -285,8 +291,7 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
             if (v == null || v.trim().isEmpty) {
               return 'Enter your phone number';
             }
-            final digits = v.trim().replaceAll(RegExp(r'\D'), '');
-            if (digits.length < 10 || digits.length > 11) {
+            if (_normalizedNigerianPhone(v) == null) {
               return 'Enter a valid Nigerian phone number';
             }
             return null;
@@ -318,6 +323,8 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
       const SizedBox(height: 16),
       TextFormField(
         controller: _otpController,
+        restorationId: 'driver_login_otp',
+        autofillHints: const [AutofillHints.oneTimeCode],
         keyboardType: TextInputType.number,
         maxLength: 6,
         style: const TextStyle(fontSize: 24, letterSpacing: 8),
@@ -366,19 +373,23 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       TextFormField(
         controller: _emailController,
+        restorationId: 'driver_login_email',
+        autofillHints: const [AutofillHints.email],
         keyboardType: TextInputType.emailAddress,
         textInputAction: TextInputAction.next,
         decoration: const InputDecoration(labelText: 'Email Address'),
         validator: (v) {
           if (_loginMode != _LoginMode.email) return null;
           if (v == null || v.trim().isEmpty) return 'Enter your email address';
-          if (!v.contains('@')) return 'Enter a valid email address';
+          if (!_isValidEmail(v)) return 'Enter a valid email address';
           return null;
         },
       ),
       const SizedBox(height: 14),
       TextFormField(
         controller: _passwordController,
+        restorationId: 'driver_login_password',
+        autofillHints: const [AutofillHints.password],
         obscureText: _obscurePassword,
         textInputAction: TextInputAction.done,
         onFieldSubmitted: (_) => _signInWithEmail(),
@@ -396,6 +407,7 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
         validator: (v) {
           if (_loginMode != _LoginMode.email) return null;
           if (v == null || v.isEmpty) return 'Enter your password';
+          if (v.length < 8) return 'Use at least 8 characters';
           return null;
         },
       ),

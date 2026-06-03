@@ -237,6 +237,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
                 const SizedBox(height: 28),
                 TextFormField(
                   controller: _ninCtrl,
+                  restorationId: 'driver_documents_nin',
                   keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
@@ -244,10 +245,11 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
                     hintText: 'Enter your 11-digit NIN',
                   ),
                   validator: (v) {
-                    final digits =
-                        v?.trim().replaceAll(RegExp(r'\D'), '') ?? '';
-                    if (digits.isEmpty) return 'NIN number is required';
-                    if (digits.length != 11) return 'NIN must be 11 digits';
+                    final nin = v?.trim() ?? '';
+                    if (nin.isEmpty) return 'NIN number is required';
+                    if (!RegExp(r'^[0-9]{11}$').hasMatch(nin)) {
+                      return 'NIN must be exactly 11 digits';
+                    }
                     return null;
                   },
                 ),
@@ -317,6 +319,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
                 const SizedBox(height: 16),
                 TextFormField(
                   controller: _plateCtrl,
+                  restorationId: 'driver_documents_plate',
                   textCapitalization: TextCapitalization.characters,
                   textInputAction: TextInputAction.done,
                   decoration: const InputDecoration(

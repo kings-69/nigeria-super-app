@@ -61,16 +61,24 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  String? _normalizedNigerianPhone(String value) {
+    final phone = value.trim().replaceAll(RegExp(r'[\s()-]'), '');
+    if (RegExp(r'^\+234[0-9]{10}$').hasMatch(phone)) return phone;
+    if (RegExp(r'^0[0-9]{10}$').hasMatch(phone)) {
+      return '+234${phone.substring(1)}';
+    }
+    if (RegExp(r'^[0-9]{10}$').hasMatch(phone)) return '+234$phone';
+    return null;
+  }
+
+  bool _isValidEmail(String value) =>
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value.trim());
+
   Future<void> _sendOTP() async {
     if (!_formKey.currentState!.validate()) return;
 
-    if (_phoneController.text.trim() == '0000000000') {
-      if (mounted) context.go('/home');
-      return;
-    }
-
     setState(() => _isLoading = true);
-    final phone = '+234${_phoneController.text.trim()}';
+    final phone = _normalizedNigerianPhone(_phoneController.text)!;
     await _authService.sendOTP(
       phoneNumber: phone,
       onCodeSent: (_) {
@@ -106,7 +114,7 @@ class _LoginScreenState extends State<LoginScreen> {
       });
       return;
     }
-    if (_otpController.text.trim().length != 6) {
+    if (!RegExp(r'^[0-9]{6}$').hasMatch(_otpController.text.trim())) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter 6-digit OTP')),
       );
@@ -171,7 +179,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _sendPasswordReset() async {
     final email = _emailController.text.trim();
-    if (email.isEmpty || !email.contains('@')) {
+    if (!_isValidEmail(email)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Enter your email address first.')),
       );
@@ -214,7 +222,7 @@ class _LoginScreenState extends State<LoginScreen> {
           height: 44,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: active ? const Color(0xFF6C63FF) : Colors.transparent,
+            color: active ? const Color(0xFFF5A623) : Colors.transparent,
             borderRadius: BorderRadius.circular(999),
           ),
           child: Text(label,
@@ -229,6 +237,8 @@ class _LoginScreenState extends State<LoginScreen> {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         TextFormField(
           controller: _phoneController,
+          restorationId: 'customer_login_phone',
+          autofillHints: const [AutofillHints.telephoneNumber],
           keyboardType: TextInputType.phone,
           maxLength: 11,
           decoration: const InputDecoration(
@@ -240,8 +250,7 @@ class _LoginScreenState extends State<LoginScreen> {
           validator: (v) {
             if (_loginMode != _LoginMode.phone) return null;
             if (v == null || v.trim().isEmpty) return 'Enter your phone number';
-            final digits = v.trim().replaceAll(RegExp(r'\D'), '');
-            if (digits.length < 10 || digits.length > 11) {
+            if (_normalizedNigerianPhone(v) == null) {
               return 'Enter a valid Nigerian phone number';
             }
             return null;
@@ -263,6 +272,8 @@ class _LoginScreenState extends State<LoginScreen> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       TextFormField(
         controller: _otpController,
+        restorationId: 'customer_login_otp',
+        autofillHints: const [AutofillHints.oneTimeCode],
         keyboardType: TextInputType.number,
         maxLength: 6,
         decoration: const InputDecoration(
@@ -300,6 +311,8 @@ class _LoginScreenState extends State<LoginScreen> {
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         TextFormField(
           controller: _emailController,
+          restorationId: 'customer_login_email',
+          autofillHints: const [AutofillHints.email],
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
           decoration: const InputDecoration(labelText: 'Email Address'),
@@ -308,13 +321,15 @@ class _LoginScreenState extends State<LoginScreen> {
             if (v == null || v.trim().isEmpty) {
               return 'Enter your email address';
             }
-            if (!v.contains('@')) return 'Enter a valid email address';
+            if (!_isValidEmail(v)) return 'Enter a valid email address';
             return null;
           },
         ),
         const SizedBox(height: 14),
         TextFormField(
           controller: _passwordController,
+          restorationId: 'customer_login_password',
+          autofillHints: const [AutofillHints.password],
           obscureText: _obscurePassword,
           textInputAction: TextInputAction.done,
           onFieldSubmitted: (_) => _signInWithEmail(),
@@ -332,6 +347,7 @@ class _LoginScreenState extends State<LoginScreen> {
           validator: (v) {
             if (_loginMode != _LoginMode.email) return null;
             if (v == null || v.isEmpty) return 'Enter your password';
+            if (v.length < 8) return 'Use at least 8 characters';
             return null;
           },
         ),

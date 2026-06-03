@@ -3,7 +3,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared/shared.dart';
 import '../../main.dart';
-import '../../utils/driver_router.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -44,7 +43,6 @@ class SettingsScreen extends StatelessWidget {
                   titleColor: cs.appRed,
                   onTap: () async {
                     await FirebaseAuth.instance.signOut();
-                    devSessionActive = false;
                     if (context.mounted) context.go('/login');
                   },
                 ),
@@ -94,27 +92,30 @@ class _SettingsTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
         color: cs.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: cs.border, width: 0.5),
-      ),
-      child: ListTile(
-        leading: Icon(icon, color: iconColor ?? cs.primary, size: 22),
-        title: Text(title,
-            style: TextStyle(
-              color: titleColor ?? cs.onSurface,
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-            )),
-        trailing: trailing ??
-            (onTap != null
-                ? Icon(Icons.chevron_right, color: cs.textSecondary, size: 18)
-                : null),
-        onTap: onTap,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: cs.border, width: 0.5),
+        ),
+        child: ListTile(
+          leading: Icon(icon, color: iconColor ?? cs.primary, size: 22),
+          title: Text(title,
+              style: TextStyle(
+                color: titleColor ?? cs.onSurface,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              )),
+          trailing: trailing ??
+              (onTap != null
+                  ? Icon(Icons.chevron_right, color: cs.textSecondary, size: 18)
+                  : null),
+          onTap: onTap,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
       ),
     );
   }

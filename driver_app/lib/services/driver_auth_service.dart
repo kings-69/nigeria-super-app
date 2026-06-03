@@ -94,7 +94,11 @@ class DriverAuthService {
     if (sanitisedName.isEmpty || sanitisedName.length > 100) {
       throw Exception('Invalid name.');
     }
-    if (sanitisedEmail.isEmpty || !sanitisedEmail.contains('@')) {
+    if (sanitisedPhone.isNotEmpty &&
+        !RegExp(r'^(?:\+234[0-9]{10}|0[0-9]{10})$').hasMatch(sanitisedPhone)) {
+      throw Exception('Invalid Nigerian phone number.');
+    }
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(sanitisedEmail)) {
       throw Exception('Invalid email.');
     }
     try {
@@ -159,11 +163,15 @@ class DriverAuthService {
       final data = doc.data();
       if (data == null) return false;
       final docs = data['documents'] as Map<String, dynamic>? ?? {};
-      final idPhotoUrl = docs['id_photo_url'] as String? ??
+      final idPhotoUrl = docs['id_photo_base64'] as String? ??
+          docs['id_photo_url'] as String? ??
           docs['gov_id_url'] as String? ??
           '';
-      final vehiclePhotoUrl = docs['vehicle_photo_url'] as String? ?? '';
-      final licensePhotoUrl = docs['license_photo_url'] as String? ??
+      final vehiclePhotoUrl = docs['vehicle_photo_base64'] as String? ??
+          docs['vehicle_photo_url'] as String? ??
+          '';
+      final licensePhotoUrl = docs['license_photo_base64'] as String? ??
+          docs['license_photo_url'] as String? ??
           docs['license_url'] as String? ??
           '';
       final nin = docs['nin'] as String? ?? data['nin'] as String? ?? '';

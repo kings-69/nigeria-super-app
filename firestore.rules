@@ -19,7 +19,8 @@ service cloud.firestore {
 
     function isAdmin() {
       return isSignedIn() &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.role == 'admin';
     }
 
     function isRideParticipant(rideData) {
@@ -30,8 +31,8 @@ service cloud.firestore {
     }
 
     // ── ADMIN FULL ACCESS ──────────────────────────────────────
-    match /{document=**} {
-      allow read, write: if isAdmin();
+    match /{collection}/{document=**} {
+      allow read, write: if collection != 'admins' && isAdmin();
     }
 
     // ── USERS ──────────────────────────────────────────────────
@@ -53,14 +54,10 @@ service cloud.firestore {
 
     // ── DRIVERS ────────────────────────────────────────────────
     match /drivers/{driverId} {
-      allow read, write: if isOwner(driverId);
-
-      // Customers may read limited driver fields during an active ride.
-      // Full field-level filtering (hiding bank_account, NIN, fcm_token)
-      // must be enforced by a Cloud Function proxy until Firestore supports
-      // field-level rules natively.
-      allow get: if isSignedIn() &&
-        request.auth.uid != driverId;
+      allow read, create, delete: if isOwner(driverId);
+      allow update: if isOwner(driverId) &&
+        !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny(['wallet', 'status', 'total_trips']);
     }
 
     match /drivers/{driverId}/ratings/{ratingId} {
@@ -73,12 +70,7 @@ service cloud.firestore {
 
     // ── DRIVER WALLET (map field on driver doc, not subcollection) ──
     // Clients CANNOT write wallet.balance, wallet.pending_commission, or status.
-    // Cloud Functions own these fields via Admin SDK.
-    match /drivers/{driverId} {
-      allow update: if isOwner(driverId) &&
-        !request.resource.data.diff(resource.data).affectedKeys()
-          .hasAny(['wallet', 'status', 'total_trips']);
-    }
+    // Cloud Functions own these fields via Admin SDK. Enforced above.
 
     // ── DRIVER BANK ACCOUNT ────────────────────────────────────
     // bank_account is a map field on drivers/{driverId}.
@@ -239,18 +231,14 @@ service cloud.firestore {
     }
 
     // ── APP STATS ──────────────────────────────────────────────
-    // Clients may only increment specific counter fields — no arbitrary writes.
+    // Aggregate counters are maintained by trusted admin/backend code only.
     match /app_stats/{docId} {
-      allow update: if isSignedIn() &&
-        request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['totalRides', 'totalDrivers', 'totalCustomers', 'totalRevenue']);
-      allow create: if isAdmin();
-      allow read: if isAdmin();
+      allow read, write: if isAdmin();
     }
 
     // ── ADMINS ─────────────────────────────────────────────────
     match /admins/{adminId} {
-      allow read: if isOwner(adminId);
+      allow read: if isAdmin();
       allow write: if false; // created manually in Firebase Console only
     }
   }

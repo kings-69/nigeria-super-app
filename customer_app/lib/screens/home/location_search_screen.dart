@@ -38,14 +38,13 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: Text(widget.title),
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      ),
       body: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Row(children: [IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back, color: Colors.white)), Expanded(child: Text(widget.title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold))), const SizedBox(width: 48)]),
+            const SizedBox(height: 20),
             if (AppKeys.googleMapsApiKey.isEmpty)
               // No API key — show plain text field as fallback
               TextField(
@@ -116,7 +115,7 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
                     child: Row(
                       children: [
                         const Icon(Icons.location_on,
-                            color: Color(0xFF6C63FF), size: 20),
+                            color: Color(0xFFF5A623), size: 20),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(

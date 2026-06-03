@@ -81,18 +81,40 @@ class _PaystackCheckoutScreenState extends State<PaystackCheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Payment'),
-        backgroundColor: const Color(0xFF0D0D1A),
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () {
-            widget.onClosed();
-            Navigator.pop(context);
-          },
+      backgroundColor: Colors.black,
+      body: SafeArea(
+        child: Column(
+          children: [
+            SizedBox(
+              height: 56,
+              child: Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white),
+                    onPressed: () {
+                      widget.onClosed();
+                      Navigator.pop(context);
+                    },
+                  ),
+                  const Expanded(
+                    child: Text(
+                      'Payment',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 48),
+                ],
+              ),
+            ),
+            Expanded(child: WebViewWidget(controller: _controller)),
+          ],
         ),
       ),
-      body: WebViewWidget(controller: _controller),
     );
   }
 }
