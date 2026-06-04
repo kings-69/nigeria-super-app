@@ -1,26 +1,19 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:shared/shared.dart';
-import '../extra_screens.dart';
-import '../profile_screen.dart';
-import '../services_screen.dart';
-import '../trips_screen.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:shared/shared.dart' hide AppTheme;
 import '../../services/location_service.dart';
 import '../../services/pricing_service.dart';
-import 'location_search_screen.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/glass_card.dart';
+import '../extra_screens.dart';
 import '../ride/ride_request_screen.dart';
-
-class _UberColors {
-  static const background = Color(0xFF000000);
-  static const surface = Color(0xFF1C1C1C);
-  static const surface2 = Color(0xFF2C2C2C);
-  static const amber = Color(0xFFF5A623);
-  static const textPrimary = Color(0xFFFFFFFF);
-  static const textSecondary = Color(0xFFAAAAAA);
-  static const inactive = Color(0xFF666666);
-  static const success = Color(0xFF34C759);
-}
+import '../services_screen.dart';
+import '../settings_screen.dart';
+import '../trips_screen.dart';
+import 'location_search_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -31,6 +24,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedTab = 0;
+  int _selectedServiceTab = 0;
   int _selectedVehicle = 0;
 
   final _locationService = LocationService();
@@ -50,12 +44,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: _UberColors.surface,
-      systemNavigationBarIconBrightness: Brightness.light,
-    ));
     _getCurrentLocation();
   }
 
@@ -71,6 +59,12 @@ class _HomeScreenState extends State<HomeScreen> {
       _calculateFare();
     }
   }
+
+  RideType get _selectedRideType => _selectedVehicle == 0
+      ? RideType.car
+      : _selectedVehicle == 1
+          ? RideType.bike
+          : RideType.keke;
 
   void _calculateFare() {
     if (_pickupLat != null &&
@@ -91,21 +85,29 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  RideType get _selectedRideType => _selectedVehicle == 0
-      ? RideType.car
-      : _selectedVehicle == 1
-          ? RideType.bike
-          : RideType.keke;
-
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _UberColors.background,
-      body: SafeArea(
-        child: Column(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarColor: Theme.of(context).scaffoldBackgroundColor,
+        systemNavigationBarIconBrightness:
+            isDark ? Brightness.light : Brightness.dark,
+      ),
+      child: Scaffold(
+        body: Stack(
           children: [
-            Expanded(child: _buildCurrentTab()),
-            _buildBottomNav(),
+            if (isDark) const _AmbientBackground(),
+            SafeArea(
+              child: Column(
+                children: [
+                  Expanded(child: _buildCurrentTab()),
+                  _buildBottomNav(),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -119,7 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case 2:
         return const TripsScreen();
       case 3:
-        return const ProfileScreen();
+        return const SettingsScreen();
       default:
         return _buildHomeTab();
     }
@@ -128,41 +130,68 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildHomeTab() {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildTopBar(),
-          const SizedBox(height: 22),
+          _buildHeader(),
           _buildSearchBar(),
-          const SizedBox(height: 18),
+          _buildServiceTabs(),
+          if (_selectedServiceTab == 0) _buildVehicleTabs(),
           _buildPromoBanner(),
-          const SizedBox(height: 24),
-          _buildServicesHeader(),
-          const SizedBox(height: 12),
-          _buildServiceCards(),
-          const SizedBox(height: 22),
+          _buildServicesSection(),
           _buildLocationInputs(),
-          if (_estimatedFare != null) ...[
-            const SizedBox(height: 14),
-            _buildFareEstimate(),
-          ],
-          const SizedBox(height: 18),
+          if (_estimatedFare != null) _buildFareEstimate(),
           _buildBookButton(),
         ],
       ),
     );
   }
 
-  Widget _buildTopBar() {
-    return const Center(
-      child: Text(
-        'RideApp',
-        style: TextStyle(
-          color: _UberColors.textPrimary,
-          fontSize: 20,
-          fontWeight: FontWeight.bold,
-        ),
+  GlassTheme get _glass => Theme.of(context).extension<GlassTheme>()!;
+  Color get _primaryText => Theme.of(context).colorScheme.onSurface;
+  Color get _accent => Theme.of(context).colorScheme.primary;
+
+  Widget _buildHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Good afternoon',
+                  style: GoogleFonts.plusJakartaSans(
+                    color: _glass.textSecondary,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Adam',
+                  style: GoogleFonts.plusJakartaSans(
+                    color: _primaryText,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          CircleAvatar(
+            radius: 21,
+            backgroundColor: _accent,
+            child: Text(
+              'A',
+              style: GoogleFonts.plusJakartaSans(
+                color: Colors.black,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -170,49 +199,45 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildSearchBar() {
     return GestureDetector(
       onTap: () => _selectLocation(isPickup: false),
-      child: Container(
-        height: 54,
-        padding: const EdgeInsets.only(left: 18, right: 8),
-        decoration: BoxDecoration(
-          color: _UberColors.surface,
-          borderRadius: BorderRadius.circular(50),
-        ),
+      child: GlassCard(
+        margin: const EdgeInsets.symmetric(horizontal: 20),
+        borderRadius: 50,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
         child: Row(
           children: [
-            const Icon(Icons.search, color: _UberColors.textSecondary, size: 22),
+            Icon(Icons.search, color: _glass.textSecondary, size: 22),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 _destination ?? 'Where to?',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
+                style: GoogleFonts.plusJakartaSans(
                   color: _destination == null
-                      ? _UberColors.textSecondary
-                      : _UberColors.textPrimary,
-                  fontSize: 18,
+                      ? _glass.textSecondary
+                      : _primaryText,
+                  fontSize: 16,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
             Container(
-              height: 38,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: _UberColors.surface2,
+                color: _glass.glassColor,
                 borderRadius: BorderRadius.circular(50),
+                border: Border.all(color: _glass.glassBorder),
               ),
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.calendar_today_outlined,
-                      color: _UberColors.textPrimary, size: 15),
-                  SizedBox(width: 6),
+                  Icon(Icons.calendar_today, color: _primaryText, size: 14),
+                  const SizedBox(width: 6),
                   Text(
                     'Later',
-                    style: TextStyle(
-                      color: _UberColors.textPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                    style: GoogleFonts.plusJakartaSans(
+                      color: _primaryText,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
@@ -224,33 +249,176 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildPromoBanner() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: _UberColors.surface,
-        borderRadius: BorderRadius.circular(16),
-      ),
+  Widget _buildServiceTabs() {
+    const tabs = ['Ride', 'Food', 'Package', 'Grocery'];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
       child: Row(
+        children: List.generate(tabs.length, (index) {
+          final selected = index == _selectedServiceTab;
+          return Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: GestureDetector(
+              onTap: () {
+                setState(() => _selectedServiceTab = index);
+                if (index == 1) {
+                  Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const FoodScreen()));
+                } else if (index == 2) {
+                  Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const PackageScreen()));
+                } else if (index == 3) {
+                  Navigator.push(context,
+                      MaterialPageRoute(builder: (_) => const GroceryScreen()));
+                }
+              },
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                decoration: BoxDecoration(
+                  color: selected ? _accent : _glass.glassColor,
+                  borderRadius: BorderRadius.circular(50),
+                  border:
+                      selected ? null : Border.all(color: _glass.glassBorder),
+                ),
+                child: Text(
+                  tabs[index],
+                  style: GoogleFonts.plusJakartaSans(
+                    color: selected ? Colors.black : _primaryText,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _buildVehicleTabs() {
+    final vehicles = [
+      (Icons.directions_car_rounded, 'Car'),
+      (Icons.electric_bike, 'Bike'),
+      (Icons.airport_shuttle, 'Keke'),
+    ];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+      child: Row(
+        children: List.generate(vehicles.length, (index) {
+          final selected = index == _selectedVehicle;
+          final vehicle = vehicles[index];
+          return Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: GestureDetector(
+              onTap: () {
+                setState(() => _selectedVehicle = index);
+                _calculateFare();
+              },
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? _accent.withValues(alpha: 0.18)
+                      : _glass.glassColor,
+                  borderRadius: BorderRadius.circular(50),
+                  border: Border.all(
+                      color: selected ? _accent : _glass.glassBorder),
+                ),
+                child: Row(
+                  children: [
+                    Icon(vehicle.$1,
+                        size: 15, color: selected ? _accent : _primaryText),
+                    const SizedBox(width: 6),
+                    Text(
+                      vehicle.$2,
+                      style: GoogleFonts.plusJakartaSans(
+                        color: selected ? _accent : _primaryText,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _buildPromoBanner() {
+    return GlassCard(
+      margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      borderRadius: 22,
+      padding: const EdgeInsets.all(18),
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          Expanded(
+          Positioned(
+            top: -36,
+            right: -30,
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+              child: Container(
+                width: 100,
+                height: 100,
+                decoration: BoxDecoration(
+                  color: _accent.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Icon(Icons.directions_car_rounded, size: 64, color: _accent),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 72),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Book a ride in seconds',
-                  style: TextStyle(
-                    color: _UberColors.textPrimary,
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: _accent.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(50),
+                  ),
+                  child: Text(
+                    'LIMITED OFFER',
+                    style: GoogleFonts.plusJakartaSans(
+                      color: _accent,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Fast pickups, upfront fares, and reliable drivers nearby.',
-                  style: TextStyle(
-                    color: _UberColors.textSecondary,
-                    fontSize: 14,
+                Text(
+                  'Book a ride\nin seconds',
+                  style: GoogleFonts.plusJakartaSans(
+                    color: _primaryText,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    height: 1.08,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Premium pickups with upfront pricing and nearby drivers.',
+                  style: GoogleFonts.plusJakartaSans(
+                    color: _glass.textSecondary,
+                    fontSize: 12,
                     height: 1.35,
                   ),
                 ),
@@ -259,17 +427,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   onTap: () => _selectLocation(isPickup: false),
                   child: Container(
                     padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                        const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
                     decoration: BoxDecoration(
-                      color: _UberColors.surface2,
+                      color: Colors.white,
                       borderRadius: BorderRadius.circular(50),
                     ),
-                    child: const Text(
+                    child: Text(
                       'Book now',
-                      style: TextStyle(
-                        color: _UberColors.textPrimary,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
+                      style: GoogleFonts.plusJakartaSans(
+                        color: Colors.black,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
@@ -277,208 +445,212 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          const Icon(Icons.directions_car,
-              size: 80, color: _UberColors.amber),
         ],
       ),
     );
   }
 
-  Widget _buildServicesHeader() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  Widget _buildServicesSection() {
+    final services = [
+      (Icons.directions_car_rounded, 'Ride'),
+      (Icons.electric_bike, 'Bike'),
+      (Icons.airport_shuttle, 'Keke'),
+      (Icons.inventory_2_rounded, 'Package'),
+      (Icons.fastfood_rounded, 'Food'),
+    ];
+    return Column(
       children: [
-        const Text(
-          'Our Services',
-          style: TextStyle(
-            color: _UberColors.textPrimary,
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Our Services',
+                  style: GoogleFonts.plusJakartaSans(
+                    color: _primaryText,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: () => setState(() => _selectedTab = 1),
+                child: Text(
+                  'See all ->',
+                  style: GoogleFonts.plusJakartaSans(
+                    color: _accent,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-        GestureDetector(
-          onTap: () => setState(() => _selectedTab = 1),
-          child: const Text(
-            'See all',
-            style: TextStyle(
-              color: _UberColors.amber,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Row(
+            children: List.generate(services.length, (index) {
+              final service = services[index];
+              final active = index == _selectedVehicle && index < 3;
+              return Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: GestureDetector(
+                  onTap: () {
+                    if (index < 3) {
+                      setState(() => _selectedVehicle = index);
+                      _calculateFare();
+                    } else if (index == 3) {
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const PackageScreen()));
+                    } else {
+                      Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const FoodScreen()));
+                    }
+                  },
+                  child: GlassCard(
+                    width: 88,
+                    height: 96,
+                    borderRadius: 20,
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(service.$1, size: 28, color: _primaryText),
+                        const SizedBox(height: 8),
+                        Text(
+                          service.$2,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.plusJakartaSans(
+                            color: _primaryText,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          width: 24,
+                          height: 3,
+                          decoration: BoxDecoration(
+                            color: active ? _accent : Colors.transparent,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildServiceCards() {
-    final services = [
-      (Icons.directions_car_filled_rounded, 'Ride', () {
-        setState(() => _selectedVehicle = 0);
-        _calculateFare();
-      }),
-      (Icons.local_shipping_outlined, 'Delivery', () {
-        setState(() => _selectedVehicle = 1);
-        _calculateFare();
-      }),
-      (Icons.shopping_bag_outlined, 'Package', () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const PackageScreen()),
-        );
-      }),
-      (Icons.restaurant_rounded, 'Food', () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => const FoodScreen()),
-        );
-      }),
-    ];
-
-    return SizedBox(
-      height: 110,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        itemCount: services.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (_, index) {
-          final service = services[index];
-          final selected = index == _selectedVehicle && index < 2;
-          return GestureDetector(
-            onTap: service.$3,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: 100,
-              height: 110,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: _UberColors.surface,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: selected
-                    ? [
-                        BoxShadow(
-                          color: _UberColors.amber.withValues(alpha: 0.22),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
-                        )
-                      ]
-                    : null,
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(service.$1, color: _UberColors.textPrimary, size: 34),
-                  const SizedBox(height: 14),
-                  Text(
-                    service.$2,
-                    style: const TextStyle(
-                      color: _UberColors.textPrimary,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
     );
   }
 
   Widget _buildLocationInputs() {
-    return Stack(
-      children: [
-        Positioned(
-          left: 13,
-          top: 32,
-          bottom: 32,
-          child: Container(width: 1, color: _UberColors.surface2),
-        ),
-        Column(
-          children: [
-            _buildLocationCard(
-              isPickup: true,
-              dotColor: _UberColors.success,
-              label: 'Pickup',
-              value: _pickupLocation ??
-                  (_currentPosition == null
-                      ? 'Set pickup location'
-                      : 'Current location'),
+    return GlassCard(
+      margin: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      borderRadius: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Column(
+        children: [
+          _LocationRow(
+            dot: _GlowingDot(color: _glass.green),
+            label: 'PICKUP',
+            value: _pickupLocation ??
+                (_currentPosition == null
+                    ? 'Set pickup location'
+                    : 'Current location'),
+            muted: _pickupLocation == null,
+            onTap: () => _selectLocation(isPickup: true),
+          ),
+          Container(
+            width: 1,
+            height: 18,
+            color: _glass.glassBorder,
+            margin: const EdgeInsets.only(left: 8, right: 0),
+            alignment: Alignment.centerLeft,
+          ),
+          _LocationRow(
+            dot: Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: _glass.textSecondary, width: 1.4),
+              ),
             ),
-            const SizedBox(height: 10),
-            _buildLocationCard(
-              isPickup: false,
-              dotColor: _UberColors.textSecondary,
-              label: 'Destination',
-              value: _destination ?? 'Where to?',
-            ),
-          ],
-        ),
-      ],
+            label: 'DESTINATION',
+            value: _destination ?? 'Where to?',
+            muted: _destination == null,
+            onTap: () => _selectLocation(isPickup: false),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildLocationCard({
-    required bool isPickup,
-    required Color dotColor,
-    required String label,
-    required String value,
-  }) {
-    final hasValue = isPickup ? _pickupLocation != null : _destination != null;
-    return GestureDetector(
-      onTap: () => _selectLocation(isPickup: isPickup),
+  Widget _buildFareEstimate() {
+    return GlassCard(
+      margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      borderRadius: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       child: Row(
         children: [
-          Container(
-            width: 26,
-            height: 26,
-            alignment: Alignment.center,
-            color: _UberColors.background,
-            child: Container(
-              width: 9,
-              height: 9,
-              decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-            ),
-          ),
+          Icon(Icons.receipt_long_rounded, color: _accent, size: 20),
           const SizedBox(width: 10),
           Expanded(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-              decoration: BoxDecoration(
-                color: _UberColors.surface,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      color: _UberColors.textSecondary,
-                      fontSize: 11,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: hasValue
-                          ? _UberColors.textPrimary
-                          : _UberColors.textSecondary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
+            child: Text(
+              _distance == null
+                  ? 'Upfront fare'
+                  : '${_distance!.toStringAsFixed(1)} km trip',
+              style: GoogleFonts.plusJakartaSans(
+                  color: _glass.textSecondary, fontSize: 13),
+            ),
+          ),
+          Text(
+            '${AppConstants.currency}${_estimatedFare!.toStringAsFixed(0)}',
+            style: GoogleFonts.plusJakartaSans(
+              color: _primaryText,
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBookButton() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      child: SizedBox(
+        width: double.infinity,
+        child: ElevatedButton(
+          onPressed: _bookRide,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: isDark ? Colors.white : const Color(0xFF0D0D1A),
+            foregroundColor: isDark ? Colors.black : Colors.white,
+            minimumSize: const Size(double.infinity, 56),
+            shape: const StadiumBorder(),
+            elevation: 0,
+          ),
+          child: Text(
+            'Book Ride',
+            style: GoogleFonts.plusJakartaSans(
+                fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+        ),
       ),
     );
   }
@@ -510,64 +682,6 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Widget _buildFareEstimate() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _UberColors.surface,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.receipt_long_outlined,
-              color: _UberColors.textSecondary, size: 20),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              _distance == null
-                  ? 'Upfront fare ready'
-                  : '${_distance!.toStringAsFixed(1)} km trip',
-              style: const TextStyle(
-                color: _UberColors.textSecondary,
-                fontSize: 14,
-              ),
-            ),
-          ),
-          Text(
-            '${AppConstants.currency}${_estimatedFare!.toStringAsFixed(0)}',
-            style: const TextStyle(
-              color: _UberColors.textPrimary,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBookButton() {
-    return SizedBox(
-      width: double.infinity,
-      height: 54,
-      child: ElevatedButton(
-        onPressed: _bookRide,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: _UberColors.textPrimary,
-          foregroundColor: _UberColors.background,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(50),
-          ),
-        ),
-        child: const Text(
-          'Book Ride',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-      ),
-    );
-  }
-
   void _bookRide() {
     if (_pickupLat == null || _destLat == null || _estimatedFare == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -596,62 +710,213 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildBottomNav() {
     final tabs = [
       (Icons.home_rounded, 'Home'),
-      (Icons.grid_view_rounded, 'Services'),
-      (Icons.receipt_long_outlined, 'Activity'),
-      (Icons.person_outline_rounded, 'Account'),
+      (Icons.bolt_rounded, 'Services'),
+      (Icons.receipt_long_rounded, 'Activity'),
+      (Icons.settings_rounded, 'Settings'),
     ];
 
-    return Container(
-      decoration: const BoxDecoration(
-        color: _UberColors.surface,
-        border: Border(top: BorderSide(color: _UberColors.surface2, width: 1)),
-      ),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: List.generate(tabs.length, (index) {
-          final selected = _selectedTab == index;
-          final tab = tabs[index];
-          return Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => _selectedTab = index),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    width: 46,
-                    height: 30,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: selected ? _UberColors.surface2 : Colors.transparent,
-                      borderRadius: BorderRadius.circular(50),
-                    ),
-                    child: Icon(
-                      tab.$1,
-                      color: selected
-                          ? _UberColors.textPrimary
-                          : _UberColors.inactive,
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    tab.$2,
-                    style: TextStyle(
-                      color: selected
-                          ? _UberColors.textPrimary
-                          : _UberColors.inactive,
-                      fontSize: 11,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: Container(
+        decoration: BoxDecoration(
+          color: _glass.navBackground,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: _glass.glassBorder),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.25),
+              blurRadius: 30,
+              offset: const Offset(0, -4),
             ),
-          );
-        }),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+            child: Row(
+              children: List.generate(tabs.length, (index) {
+                final selected = index == _selectedTab;
+                final activeIconColor =
+                    Theme.of(context).brightness == Brightness.dark
+                        ? Colors.white
+                        : Colors.black;
+                return Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => setState(() => _selectedTab = index),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 10),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        decoration: BoxDecoration(
+                          color:
+                              selected ? _glass.glassHover : Colors.transparent,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              tabs[index].$1,
+                              size: 22,
+                              color: selected
+                                  ? activeIconColor
+                                  : _glass.textSecondary,
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              tabs[index].$2,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.plusJakartaSans(
+                                color:
+                                    selected ? _accent : _glass.textSecondary,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Container(
+                              width: 4,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: selected ? _accent : Colors.transparent,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LocationRow extends StatelessWidget {
+  final Widget dot;
+  final String label;
+  final String value;
+  final bool muted;
+  final VoidCallback onTap;
+
+  const _LocationRow({
+    required this.dot,
+    required this.label,
+    required this.value,
+    required this.muted,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = Theme.of(context).extension<GlassTheme>()!;
+    final primaryText = Theme.of(context).colorScheme.onSurface;
+    return GestureDetector(
+      onTap: onTap,
+      child: Row(
+        children: [
+          SizedBox(width: 18, child: Center(child: dot)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: GoogleFonts.plusJakartaSans(
+                    color: glass.textSecondary,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    color: muted ? glass.textSecondary : primaryText,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GlowingDot extends StatelessWidget {
+  final Color color;
+
+  const _GlowingDot({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 10,
+      height: 10,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(color: color.withValues(alpha: 0.4), blurRadius: 8),
+        ],
+      ),
+    );
+  }
+}
+
+class _AmbientBackground extends StatelessWidget {
+  const _AmbientBackground();
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        Positioned(
+          top: -80,
+          left: -80,
+          child: _BlurCircle(
+              size: 200, color: AppTheme.amber.withValues(alpha: 0.08)),
+        ),
+        const Positioned(
+          bottom: 100,
+          right: -60,
+          child: _BlurCircle(size: 160, color: Color(0x147B5EA7)),
+        ),
+      ],
+    );
+  }
+}
+
+class _BlurCircle extends StatelessWidget {
+  final double size;
+  final Color color;
+
+  const _BlurCircle({required this.size, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return ImageFiltered(
+      imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
       ),
     );
   }

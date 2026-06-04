@@ -1,66 +1,73 @@
 import 'package:flutter/material.dart';
-
-class _UberColors {
-  static const background = Color(0xFF000000);
-  static const surface = Color(0xFF1C1C1C);
-  static const amber = Color(0xFFF5A623);
-  static const textPrimary = Color(0xFFFFFFFF);
-  static const textSecondary = Color(0xFFAAAAAA);
-  static const danger = Color(0xFFFF3B30);
-}
+import 'package:google_fonts/google_fonts.dart';
+import '../theme/app_theme.dart';
+import '../widgets/glass_card.dart';
 
 class ServicesScreen extends StatelessWidget {
   const ServicesScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final glass = Theme.of(context).extension<GlassTheme>()!;
+    final primaryText = Theme.of(context).colorScheme.onSurface;
     final services = [
-      const _ServiceSpec(Icons.directions_car_filled_rounded, 'Ride', null),
-      const _ServiceSpec(Icons.electric_rickshaw_rounded, 'Keke', 'New'),
-      const _ServiceSpec(Icons.inventory_2_outlined, 'Package', null),
-      const _ServiceSpec(Icons.fastfood_rounded, 'Food', 'Soon'),
+      const _ServiceSpec(
+          Icons.directions_car_rounded, 'Ride', 'Fast daily pickups', null),
+      const _ServiceSpec(
+          Icons.fastfood_rounded, 'Food', 'Restaurants nearby', 'Soon'),
+      const _ServiceSpec(
+          Icons.inventory_2_rounded, 'Package', 'Send items safely', null),
+      const _ServiceSpec(Icons.shopping_cart_rounded, 'Grocery',
+          'Essentials delivered', 'Soon'),
+      const _ServiceSpec(
+          Icons.business_rounded, 'Business', 'Teams and accounts', 'Soon'),
+      const _ServiceSpec(
+          Icons.people_rounded, 'Share Ride', 'Split the route', 'Soon'),
     ];
 
     return Scaffold(
-      backgroundColor: _UberColors.background,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Services',
-                style: TextStyle(
-                  color: _UberColors.textPrimary,
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Go anywhere, get anything',
-                style: TextStyle(
-                  color: _UberColors.textSecondary,
-                  fontSize: 14,
-                ),
-              ),
-              const SizedBox(height: 24),
-              Expanded(
-                child: GridView.builder(
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: services.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    childAspectRatio: 1,
-                    crossAxisSpacing: 14,
-                    mainAxisSpacing: 14,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Services',
+                    style: GoogleFonts.plusJakartaSans(
+                      color: primaryText,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                  itemBuilder: (_, index) => _ServiceCard(spec: services[index]),
-                ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Go anywhere, get anything',
+                    style: GoogleFonts.plusJakartaSans(
+                      color: glass.textSecondary,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+            Expanded(
+              child: GridView.count(
+                crossAxisCount: 2,
+                childAspectRatio: 1,
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                physics: const BouncingScrollPhysics(),
+                children: services
+                    .map((service) => _ServiceCard(service: service))
+                    .toList(),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -69,67 +76,83 @@ class ServicesScreen extends StatelessWidget {
 
 class _ServiceSpec {
   final IconData icon;
-  final String label;
+  final String name;
+  final String subtitle;
   final String? badge;
 
-  const _ServiceSpec(this.icon, this.label, this.badge);
+  const _ServiceSpec(this.icon, this.name, this.subtitle, this.badge);
 }
 
 class _ServiceCard extends StatelessWidget {
-  final _ServiceSpec spec;
+  final _ServiceSpec service;
 
-  const _ServiceCard({required this.spec});
+  const _ServiceCard({required this.service});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _UberColors.surface,
-        borderRadius: BorderRadius.circular(16),
-      ),
+    final glass = Theme.of(context).extension<GlassTheme>()!;
+    final primaryText = Theme.of(context).colorScheme.onSurface;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return GlassCard(
+      borderRadius: 20,
+      padding: const EdgeInsets.all(20),
       child: Stack(
         children: [
-          if (spec.badge != null)
+          if (service.badge != null)
             Positioned(
-              left: 0,
               top: 0,
+              right: 0,
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: spec.badge == 'New'
-                      ? _UberColors.amber
-                      : _UberColors.danger,
+                  color: service.badge == 'New'
+                      ? const Color(0xFF30D158)
+                      : const Color(0xFFFF3B30),
                   borderRadius: BorderRadius.circular(50),
                 ),
                 child: Text(
-                  spec.badge!,
-                  style: TextStyle(
-                    color: spec.badge == 'New'
-                        ? Colors.black
-                        : _UberColors.textPrimary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
+                  service.badge!,
+                  style: GoogleFonts.plusJakartaSans(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
             ),
           Center(
-            child: Icon(spec.icon, color: _UberColors.textPrimary, size: 48),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Text(
-              spec.label,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: _UberColors.textPrimary,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  service.icon,
+                  size: 40,
+                  color: isDark ? Colors.white : const Color(0xFF0D0D1A),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  service.name,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.plusJakartaSans(
+                    color: primaryText,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  service.subtitle,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                    color: glass.textSecondary,
+                    fontSize: 11,
+                    height: 1.2,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

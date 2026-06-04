@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -173,36 +174,90 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
   }
 
   Future<void> _signInWithEmail() async {
-    if (!_formKey.currentState!.validate()) return;
-    setState(() => _isLoading = true);
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
     try {
+      setState(() => _isLoading = true);
+
       final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
         email: _emailController.text.trim(),
-        password: _passwordController.text,
+        password: _passwordController.text.trim(),
       );
+
       final user = credential.user;
-      if (user == null) throw Exception('Sign in failed. Please try again.');
-      await _routeAfterAuth(user.uid);
+      if (user == null) {
+        throw FirebaseAuthException(
+          code: "invalid-credential",
+          message: "Invalid email or password",
+        );
+      }
+
+      final driverDoc = await FirebaseFirestore.instance
+          .collection("drivers")
+          .doc(user.uid)
+          .get();
+
+      if (!driverDoc.exists) {
+        await FirebaseAuth.instance.signOut();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text("No driver account found for this email"),
+            ),
+          );
+        }
+        return;
+      }
+
+      final data = driverDoc.data()!;
+      final verificationStatus =
+          data["verification_status"] as String? ?? "pending";
+      final accountStatus = data["account_status"] as String? ?? "pending";
+
+      if (!mounted) {
+        return;
+      }
+
+      if (verificationStatus == "approved" && accountStatus == "active") {
+        await DriverNotificationService.init();
+        if (!mounted) {
+          return;
+        }
+        context.go("/home");
+      } else {
+        context.go("/pending");
+      }
     } on FirebaseAuthException catch (e) {
-      if (!mounted) return;
-      setState(() => _isLoading = false);
-      final message = switch (e.code) {
-        'user-not-found' ||
-        'wrong-password' ||
-        'invalid-credential' =>
-          'Invalid email or password.',
-        'invalid-email' => 'Enter a valid email address.',
-        'user-disabled' => 'This account has been disabled.',
-        _ => e.message ?? 'Sign in failed. Please try again.',
-      };
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
-    } catch (_) {
+      String message = "Login failed";
+      if (e.code == "user-not-found") {
+        message = "No account found with this email";
+      }
+      if (e.code == "wrong-password") {
+        message = "Incorrect password";
+      }
+      if (e.code == "invalid-email") {
+        message = "Invalid email address";
+      }
+      if (e.code == "too-many-requests") {
+        message = "Too many attempts. Try again later";
+      }
+      if (e.code == "invalid-credential") {
+        message = "Invalid email or password";
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(message),
+            backgroundColor: const Color(0xFFFF3B30),
+          ),
+        );
+      }
+    } finally {
       if (mounted) {
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Sign in failed. Please try again.')),
-        );
       }
     }
   }
@@ -247,22 +302,25 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
   }
 
   Widget _modeButton(String label, _LoginMode mode, bool active) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(999),
-      onTap: () => _setLoginMode(mode),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        height: 44,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: active ? const Color(0xFF6C63FF) : Colors.transparent,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            color: active ? Colors.white : const Color(0xFF888888),
-            fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: () => _setLoginMode(mode),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? const Color(0xFF6C63FF) : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: active ? Colors.white : const Color(0xFF888888),
+              fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+            ),
           ),
         ),
       ),
@@ -429,8 +487,8 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
                   height: 20,
                   width: 20,
                   child: CircularProgressIndicator(
-                      strokeWidth: 2, color: Colors.white))
-              : const Text('Sign In',
+                      strokeWidth: 2, color: Colors.black))
+              : const Text('Login',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
         ),
       ),
@@ -441,60 +499,68 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      body: responsiveBody(
-        SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 48),
-                Row(children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF6C63FF),
-                      borderRadius: BorderRadius.circular(14),
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {},
+        child: GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: () => FocusScope.of(context).unfocus(),
+          child: responsiveBody(
+            SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 48),
+                    Row(children: [
+                      Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF6C63FF),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Icon(Icons.directions_car,
+                            color: Colors.white),
+                      ),
+                      const SizedBox(width: 12),
+                      const Text('Driver Portal',
+                          style: TextStyle(
+                              fontSize: 20, fontWeight: FontWeight.bold)),
+                    ]),
+                    const SizedBox(height: 40),
+                    const Text('Welcome back',
+                        style: TextStyle(
+                            fontSize: 26, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    const Text('Sign in to start accepting rides',
+                        style: TextStyle(color: Color(0xFF888888))),
+                    const SizedBox(height: 28),
+                    _modeTabs(),
+                    const SizedBox(height: 24),
+                    if (_loginMode == _LoginMode.phone)
+                      _phoneLoginFields()
+                    else
+                      _emailLoginFields(),
+                    const SizedBox(height: 24),
+                    SocialSignInButtons(
+                      onGoogle: () => _handleSocialSignIn(
+                          DriverSocialAuthService.signInWithGoogle),
+                      onApple: () => _handleSocialSignIn(
+                          DriverSocialAuthService.signInWithApple),
                     ),
-                    child:
-                        const Icon(Icons.directions_car, color: Colors.white),
-                  ),
-                  const SizedBox(width: 12),
-                  const Text('Driver Portal',
-                      style:
-                          TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                ]),
-                const SizedBox(height: 40),
-                const Text('Welcome back',
-                    style:
-                        TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                const Text('Sign in to start accepting rides',
-                    style: TextStyle(color: Color(0xFF888888))),
-                const SizedBox(height: 28),
-                _modeTabs(),
-                const SizedBox(height: 24),
-                if (_loginMode == _LoginMode.phone)
-                  _phoneLoginFields()
-                else
-                  _emailLoginFields(),
-                const SizedBox(height: 24),
-                SocialSignInButtons(
-                  onGoogle: () => _handleSocialSignIn(
-                      DriverSocialAuthService.signInWithGoogle),
-                  onApple: () => _handleSocialSignIn(
-                      DriverSocialAuthService.signInWithApple),
+                    const SizedBox(height: 24),
+                    Center(
+                      child: TextButton(
+                        onPressed: () => context.go('/register'),
+                        child: const Text("New driver? Register here"),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 24),
-                Center(
-                  child: TextButton(
-                    onPressed: () => context.go('/register'),
-                    child: const Text("New driver? Register here"),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
         ),

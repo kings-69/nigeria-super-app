@@ -85,9 +85,14 @@ class _SetPasswordScreenState extends State<SetPasswordScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Set Password', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
+                const Text('Set Password',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
-                const Text('Secure your RideApp account', style: TextStyle(color: Color(0xFFAAAAAA), fontSize: 14)),
+                const Text('Secure your RideApp account',
+                    style: TextStyle(color: Color(0xFFAAAAAA), fontSize: 14)),
                 const SizedBox(height: 28),
                 TextFormField(
                   controller: _nameCtrl,

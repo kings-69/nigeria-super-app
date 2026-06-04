@@ -360,9 +360,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
           padding: const EdgeInsets.all(24),
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Create Account', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
+            const Text('Create Account',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            const Text('Set up your RideApp account', style: TextStyle(color: Color(0xFFAAAAAA), fontSize: 14)),
+            const Text('Set up your RideApp account',
+                style: TextStyle(color: Color(0xFFAAAAAA), fontSize: 14)),
             const SizedBox(height: 28),
             _progressDots(),
             const SizedBox(height: 28),

@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:shared/shared.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:shared/shared.dart' hide AppTheme;
 import '../../services/driver_ride_service.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/glass_card.dart';
 
 class TripHistoryScreen extends StatefulWidget {
   const TripHistoryScreen({super.key});
+
   @override
   State<TripHistoryScreen> createState() => _TripHistoryScreenState();
 }
@@ -11,7 +15,6 @@ class TripHistoryScreen extends StatefulWidget {
 class _TripHistoryScreenState extends State<TripHistoryScreen> {
   final _rideService = DriverRideService();
   List<RideModel> _all = [];
-  String _filter = 'All';
   bool _loading = true;
 
   @override
@@ -34,91 +37,78 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     }
   }
 
-  List<RideModel> get _filtered {
-    if (_filter == 'Rides') {
-      return _all.where((r) => r.rideType != RideType.keke).toList();
-    }
-    return _all;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final glass = Theme.of(context).extension<GlassTheme>()!;
+    final text = Theme.of(context).colorScheme.onSurface;
     return Scaffold(
-      appBar: AppBar(
-          title: const Text('Trip History'), automaticallyImplyLeading: false),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Row(
-                    children: ['All', 'Rides', 'Delivery']
-                        .map((f) => Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: FilterChip(
-                                label: Text(f),
-                                selected: _filter == f,
-                                onSelected: (_) => setState(() => _filter = f),
-                                selectedColor:
-                                    cs.primary.withValues(alpha: 0.2),
-                                checkmarkColor: cs.primary,
-                                labelStyle: TextStyle(
-                                    color: _filter == f
-                                        ? cs.primary
-                                        : cs.textSecondary),
-                                backgroundColor: cs.card,
-                                side: BorderSide(
-                                    color:
-                                        _filter == f ? cs.primary : cs.border,
-                                    width: 0.5),
-                              ),
-                            ))
-                        .toList(),
-                  ),
-                ),
-                Expanded(
-                  child: RefreshIndicator(
-                    color: AppTheme.primary,
-                    onRefresh: _load,
-                    child: _loading
-                        ? ListView(
-                            physics: const AlwaysScrollableScrollPhysics(),
-                            children: const [
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: RefreshIndicator(
+              color: AppTheme.green,
+              onRefresh: _load,
+              child: _loading
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: const [
+                          SizedBox(
+                              height: 280,
+                              child: Center(child: CircularProgressIndicator()))
+                        ])
+                  : _all.isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                          children: [
+                              Text('Trip History',
+                                  style: GoogleFonts.plusJakartaSans(
+                                      color: text,
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.w800)),
                               SizedBox(
-                                height: 280,
-                                child:
-                                    Center(child: CircularProgressIndicator()),
-                              ),
-                            ],
-                          )
-                        : _filtered.isEmpty
-                            ? ListView(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                children: [
-                                  SizedBox(
-                                    height: 280,
-                                    child: Center(
-                                      child: Text('No trips yet',
-                                          style: TextStyle(
-                                              color: cs.textSecondary)),
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : ListView.builder(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: const EdgeInsets.all(16),
-                                itemCount: _filtered.length,
-                                itemBuilder: (_, i) =>
-                                    _TripTile(ride: _filtered[i]),
-                              ),
-                  ),
-                ),
-              ],
+                                  height: 320,
+                                  child: Center(
+                                      child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                        Icon(Icons.history,
+                                            size: 56,
+                                            color: glass.textSecondary
+                                                .withValues(alpha: 0.3)),
+                                        const SizedBox(height: 12),
+                                        Text('No trips yet',
+                                            style: GoogleFonts.plusJakartaSans(
+                                                color: text,
+                                                fontSize: 18,
+                                                fontWeight: FontWeight.w800)),
+                                        const SizedBox(height: 5),
+                                        Text(
+                                            'Complete your first trip to see history here',
+                                            style: GoogleFonts.plusJakartaSans(
+                                                color: glass.textSecondary,
+                                                fontSize: 13)),
+                                      ]))),
+                            ])
+                      : ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                          itemCount: _all.length + 1,
+                          itemBuilder: (_, index) {
+                            if (index == 0) {
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 18),
+                                child: Text('Trip History',
+                                    style: GoogleFonts.plusJakartaSans(
+                                        color: text,
+                                        fontSize: 28,
+                                        fontWeight: FontWeight.w800)),
+                              );
+                            }
+                            return _TripTile(ride: _all[index - 1]);
+                          },
+                        ),
             ),
           ),
         ),
@@ -133,108 +123,74 @@ class _TripTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final glass = Theme.of(context).extension<GlassTheme>()!;
+    final text = Theme.of(context).colorScheme.onSurface;
+    final pickup = ride.pickupLocation.split('|')[0];
     final dest = ride.destination.split('|')[0];
     final earning = ride.fare * (1 - AppConstants.commissionPercent);
     final date =
         '${ride.createdAt.day}/${ride.createdAt.month}/${ride.createdAt.year}';
-    final icon = ride.rideType == RideType.car
-        ? '🚗'
-        : ride.rideType == RideType.bike
-            ? '🏍'
-            : '🛺';
-
-    return GestureDetector(
-      onTap: () => showModalBottomSheet(
-        context: context,
-        backgroundColor: cs.card,
-        shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-        builder: (_) => _TripDetail(ride: ride),
-      ),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: cs.card,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: cs.border, width: 0.5),
-        ),
-        child: Row(children: [
-          Text(icon, style: const TextStyle(fontSize: 22)),
-          const SizedBox(width: 12),
-          Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Text(dest,
-                    style: const TextStyle(fontSize: 13),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-                Text(date,
-                    style: TextStyle(color: cs.textSecondary, fontSize: 11)),
-              ])),
-          Text('₦${earning.toStringAsFixed(0)}',
-              style:
-                  TextStyle(color: cs.appAccent, fontWeight: FontWeight.bold)),
-          const SizedBox(width: 4),
-          Icon(Icons.chevron_right, color: cs.textSecondary, size: 16),
+    final completed = ride.status == RideStatus.completed;
+    return GlassCard(
+      margin: const EdgeInsets.only(bottom: 10),
+      borderRadius: 16,
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          _Badge(
+              label: ride.rideType.name.toUpperCase(),
+              color: Theme.of(context).colorScheme.primary),
+          const Spacer(),
+          Text(date,
+              style: GoogleFonts.plusJakartaSans(
+                  color: glass.textSecondary, fontSize: 11)),
         ]),
-      ),
-    );
-  }
-}
-
-class _TripDetail extends StatelessWidget {
-  final RideModel ride;
-  const _TripDetail({required this.ride});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final pickup = ride.pickupLocation.split('|')[0];
-    final dest = ride.destination.split('|')[0];
-    final earning = ride.fare * (1 - AppConstants.commissionPercent);
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-                color: cs.border, borderRadius: BorderRadius.circular(2))),
-        const SizedBox(height: 16),
-        const Text('Trip Details',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 16),
-        _Row('From', pickup),
-        _Row('To', dest),
-        _Row('Fare', '₦${ride.fare.toStringAsFixed(0)}'),
-        _Row('Your Earnings', '₦${earning.toStringAsFixed(0)}'),
-        _Row('Vehicle', ride.rideType.name.toUpperCase()),
-        _Row('Date',
-            '${ride.createdAt.day}/${ride.createdAt.month}/${ride.createdAt.year}'),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
+        Text(pickup,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.plusJakartaSans(
+                color: text, fontSize: 14, fontWeight: FontWeight.w700)),
+        Padding(
+            padding: const EdgeInsets.only(left: 5, top: 3, bottom: 3),
+            child: Container(width: 1, height: 12, color: glass.glassBorder)),
+        Text(dest,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: GoogleFonts.plusJakartaSans(
+                color: text, fontSize: 14, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 12),
+        Row(children: [
+          Text('₦${earning.toStringAsFixed(0)}',
+              style: GoogleFonts.plusJakartaSans(
+                  color: AppTheme.green,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800)),
+          const SizedBox(width: 10),
+          _Badge(
+              label: completed ? 'COMPLETED' : 'CANCELLED',
+              color: completed ? AppTheme.green : AppTheme.danger),
+          const SizedBox(width: 8),
+          _Badge(label: 'CASH', color: AppTheme.amber),
+        ]),
       ]),
     );
   }
 }
 
-class _Row extends StatelessWidget {
+class _Badge extends StatelessWidget {
   final String label;
-  final String value;
-  const _Row(this.label, this.value);
+  final Color color;
+  const _Badge({required this.label, required this.color});
 
   @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text(label, style: TextStyle(color: cs.textSecondary, fontSize: 13)),
-        Text(value,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
-      ]),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(50),
+          border: Border.all(color: color.withValues(alpha: 0.34))),
+      child: Text(label,
+          style: GoogleFonts.plusJakartaSans(
+              color: color, fontSize: 10, fontWeight: FontWeight.w800)));
 }

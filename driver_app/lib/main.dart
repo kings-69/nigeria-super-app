@@ -1,72 +1,72 @@
-import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/gestures.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared/shared.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'firebase_options.dart';
-import 'utils/driver_router.dart';
 import 'services/driver_notification_service.dart';
+import 'theme/app_theme.dart';
+import 'theme/theme_provider.dart';
+import 'utils/driver_router.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  GestureBinding.instance.resamplingEnabled = false;
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   FirebaseFirestore.instance.settings = const Settings(
     persistenceEnabled: true,
     cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
   );
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
-  runApp(const DriverApp());
+  runApp(
+    ChangeNotifierProvider(
+      create: (_) => ThemeProvider(),
+      child: const DriverApp(),
+    ),
+  );
 }
 
 class DriverApp extends StatefulWidget {
   const DriverApp({super.key});
 
-  // ignore: library_private_types_in_public_api
-  static _DriverAppState? of(BuildContext context) =>
-      context.findAncestorStateOfType<_DriverAppState>();
+  static DriverAppState? of(BuildContext context) =>
+      context.findAncestorStateOfType<DriverAppState>();
 
   @override
-  State<DriverApp> createState() => _DriverAppState();
+  State<DriverApp> createState() => DriverAppState();
 }
 
-class _DriverAppState extends State<DriverApp> {
-  ThemeMode _themeMode = ThemeMode.dark;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadTheme();
-  }
-
-  Future<void> _loadTheme() async {
-    final prefs = await SharedPreferences.getInstance();
-    final isDark = prefs.getBool('driver_dark_mode') ?? true;
-    if (mounted) {
-      setState(() => _themeMode = isDark ? ThemeMode.dark : ThemeMode.light);
-    }
-  }
+class DriverAppState extends State<DriverApp> {
+  bool get isDark => context.read<ThemeProvider>().themeMode == ThemeMode.dark;
 
   Future<void> toggleTheme() async {
-    final isDark = _themeMode == ThemeMode.dark;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('driver_dark_mode', !isDark);
-    if (mounted) {
-      setState(() => _themeMode = isDark ? ThemeMode.light : ThemeMode.dark);
-    }
+    final provider = context.read<ThemeProvider>();
+    await provider.setTheme(
+      provider.themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark,
+    );
   }
-
-  bool get isDark => _themeMode == ThemeMode.dark;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(
-      title: 'RideApp Driver',
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
-      themeMode: _themeMode,
-      routerConfig: driverRouter,
-      debugShowCheckedModeBanner: false,
+    return Consumer<ThemeProvider>(
+      builder: (context, themeProvider, _) {
+        return MaterialApp.router(
+          title: 'RideApp Driver',
+          theme: AppTheme.light(),
+          darkTheme: AppTheme.dark(),
+          themeMode: themeProvider.themeMode,
+          routerConfig: driverRouter,
+          scrollBehavior: const MaterialScrollBehavior().copyWith(
+            dragDevices: {
+              PointerDeviceKind.mouse,
+              PointerDeviceKind.touch,
+              PointerDeviceKind.trackpad,
+            },
+          ),
+          debugShowCheckedModeBanner: false,
+        );
+      },
     );
   }
 }

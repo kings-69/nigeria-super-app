@@ -1,24 +1,24 @@
 import 'dart:async';
+import 'dart:ui';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:shared/shared.dart' hide AppTheme;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared/shared.dart';
 import '../../services/driver_ride_service.dart';
-import '../trip/active_trip_screen.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/glass_card.dart';
 import '../earnings/earnings_screen.dart';
 import '../history/trip_history_screen.dart';
-import '../profile/driver_profile_screen.dart';
-import '../referral/referral_screen.dart';
-import '../incentives/incentives_screen.dart';
-import '../peak/peak_hours_screen.dart';
-import '../ratings/ratings_screen.dart';
 import '../settings_screen.dart';
+import '../trip/active_trip_screen.dart';
 
 class DriverHomeScreen extends StatefulWidget {
   const DriverHomeScreen({super.key});
+
   @override
   State<DriverHomeScreen> createState() => _DriverHomeScreenState();
 }
@@ -33,7 +33,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   DateTime? _lastLocationUpdate;
   bool _connecting = true;
   bool _streamError = false;
-  bool _isOnline = false; // Driver starts OFFLINE
+  bool _isOnline = false;
   bool _togglingOnline = false;
   bool _isVehicleFull = false;
   bool _isUnderReview = false;
@@ -42,8 +42,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   int _totalTrips = 0;
   double _todayEarnings = 0;
   int _todayTrips = 0;
-  String _vehiclePlate = '—';
+  String _vehiclePlate = '-';
   String _vehicleType = 'car';
+  String _verificationStatus = 'verified';
 
   @override
   void initState() {
@@ -92,10 +93,12 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         _driverName = d['name'] ?? 'Driver';
         _rating = (d['rating'] ?? 0).toDouble();
         _totalTrips = (d['total_trips'] ?? 0) as int;
-        _vehiclePlate = d['vehicle_plate'] ?? '—';
+        _vehiclePlate = d['vehicle_plate'] ?? '-';
         _vehicleType = d['vehicle_type'] ?? 'car';
         _isVehicleFull = d['is_vehicle_full'] ?? false;
         _isUnderReview = d['status'] == 'under_review';
+        _verificationStatus =
+            (d['verification_status'] ?? d['status'] ?? 'verified').toString();
       });
     } catch (e, s) {
       await LoggerService.error('DriverHome', 'load_profile_failed',
@@ -123,8 +126,6 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 acc + ((d.data()['fare'] ?? 0) as num).toDouble() * cut);
       });
     } catch (e, s) {
-      // ignore: avoid_print
-      print('DriverHome load_earnings_failed: $e');
       await LoggerService.error('DriverHome', 'load_earnings_failed',
           userId: uid, errorMessage: e.toString(), stackTrace: s);
       if (mounted) {
@@ -164,9 +165,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     _ridesSub?.cancel();
     _locationSub = Geolocator.getPositionStream(
       locationSettings: const LocationSettings(
-        accuracy: LocationAccuracy.high,
-        distanceFilter: 20,
-      ),
+          accuracy: LocationAccuracy.high, distanceFilter: 20),
     ).listen((pos) async {
       final now = DateTime.now();
       if (_lastLocationUpdate != null &&
@@ -182,28 +181,22 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         });
       } catch (_) {}
     });
-    _ridesSub = _rideService.incomingRidesStream().listen(
-      (rides) {
-        if (mounted) {
-          setState(() {
-            _incoming = rides;
-            _streamError = false;
-          });
-        }
-      },
-      onError: (_) {
-        if (mounted) setState(() => _streamError = true);
-      },
-    );
+    _ridesSub = _rideService.incomingRidesStream().listen((rides) {
+      if (mounted) {
+        setState(() {
+          _incoming = rides;
+          _streamError = false;
+        });
+      }
+    }, onError: (_) {
+      if (mounted) setState(() => _streamError = true);
+    });
   }
 
-  /// Toggle online/offline only when the driver explicitly taps the switch.
   Future<void> _toggleOnline() async {
     if (_togglingOnline) return;
     setState(() => _togglingOnline = true);
-
     final goingOnline = !_isOnline;
-
     try {
       if (goingOnline) {
         double? lat, lng;
@@ -213,50 +206,35 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
           lat = pos.latitude;
           lng = pos.longitude;
         } catch (_) {}
-
         await _rideService.setOnlineStatus(true, lat: lat, lng: lng);
-
         final uid = FirebaseAuth.instance.currentUser?.uid;
         if (uid != null) _startOnlineListeners(uid);
+        final incoming = await _rideService.getIncomingRides();
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('driver_is_online', true);
+        if (mounted) {
+          setState(() {
+            _isOnline = true;
+            _incoming = incoming;
+          });
+        }
       } else {
-        // Going offline — stop streams, clear incoming list, reset vehicle full
         await _rideService.setOnlineStatus(false);
         _ridesSub?.cancel();
-        _ridesSub = null;
         _locationSub?.cancel();
-        _locationSub = null;
-        final uid = FirebaseAuth.instance.currentUser?.uid;
-        if (uid != null) {
-          try {
-            await FirebaseFirestore.instance
-                .collection('drivers')
-                .doc(uid)
-                .update({'is_vehicle_full': false});
-          } catch (_) {}
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool('driver_is_online', false);
+        if (mounted) {
+          setState(() {
+            _isOnline = false;
+            _incoming = [];
+          });
         }
       }
-
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('driver_is_online', goingOnline);
-      if (mounted) {
-        setState(() {
-          _isOnline = goingOnline;
-          if (!goingOnline) {
-            _incoming = [];
-            _isVehicleFull = false;
-          }
-          _streamError = false;
-        });
-      }
-    } catch (e, s) {
-      await LoggerService.error('DriverHome', 'toggle_online_failed',
-          errorMessage: e.toString(), stackTrace: s);
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(
-                  'Could not go ${goingOnline ? 'online' : 'offline'}. Please try again.')),
-        );
+            const SnackBar(content: Text('Could not update online status')));
       }
     } finally {
       if (mounted) setState(() => _togglingOnline = false);
@@ -266,7 +244,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   Future<void> _acceptRide(RideModel ride) async {
     try {
       await _rideService.acceptRide(ride.id);
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Could not accept ride. Please try again.')));
@@ -277,22 +255,32 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => ActiveTripScreen(
-            ride: ride,
-            passengerName: 'Passenger',
-            passengerPhone: '+2348012345678',
-          ),
-        ));
+            builder: (_) => ActiveTripScreen(
+                ride: ride,
+                passengerName: 'Passenger',
+                passengerPhone: '+2348012345678')));
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+        systemNavigationBarColor: Theme.of(context).scaffoldBackgroundColor,
+        systemNavigationBarIconBrightness:
+            isDark ? Brightness.light : Brightness.dark,
+      ),
+      child: Scaffold(
+        body: Stack(
           children: [
-            Expanded(child: _buildTab()),
-            _buildBottomNav(),
+            if (isDark) const _AmbientBackground(),
+            SafeArea(
+                child: Column(children: [
+              Expanded(child: _buildTab()),
+              _buildBottomNav()
+            ])),
           ],
         ),
       ),
@@ -313,467 +301,521 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   }
 
   Widget _buildHome() {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 600),
-        child: RefreshIndicator(
-          color: AppTheme.primary,
-          onRefresh: _refreshHome,
-          child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildHeader(),
-                const SizedBox(height: 20),
-                _buildEarningsCard(),
-                const SizedBox(height: 12),
-                Row(children: [
-                  Expanded(child: _buildRatingCard()),
-                  const SizedBox(width: 12),
-                  Expanded(child: _buildVehicleCard()),
-                ]),
-                const SizedBox(height: 20),
-                Row(children: [
-                  Expanded(
-                      child: _QuickCard(
-                    icon: Icons.people_outline,
-                    label: 'Referrals',
-                    sub: 'Earn ₦500/driver',
-                    onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const ReferralScreen())),
-                  )),
-                  const SizedBox(width: 12),
-                  Expanded(
-                      child: _QuickCard(
-                    icon: Icons.emoji_events_outlined,
-                    label: 'Incentives',
-                    sub: 'Active challenges',
-                    onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const IncentivesScreen())),
-                  )),
-                ]),
-                const SizedBox(height: 12),
-                Row(children: [
-                  Expanded(
-                      child: _QuickCard(
-                    icon: Icons.schedule,
-                    label: 'Peak Hours',
-                    sub: 'Best times to drive',
-                    onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const PeakHoursScreen())),
-                  )),
-                  const SizedBox(width: 12),
-                  Expanded(
-                      child: _QuickCard(
-                    icon: Icons.star_outline,
-                    label: 'My Ratings',
-                    sub: '${_rating.toStringAsFixed(1)} avg',
-                    onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const RatingsScreen())),
-                  )),
-                ]),
-                const SizedBox(height: 20),
-                Text('Incoming Requests',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w600)),
-                const SizedBox(height: 12),
-                _buildIncoming(),
-                if (_recent.isNotEmpty) ...[
-                  const SizedBox(height: 20),
-                  Text('Recent Trips',
-                      style: Theme.of(context)
-                          .textTheme
-                          .titleMedium
-                          ?.copyWith(fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 12),
-                  ..._recent.map((r) => _RecentTile(ride: r)),
-                ],
+    return RefreshIndicator(
+      color: AppTheme.green,
+      onRefresh: _refreshHome,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 18),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _buildHeader(),
+              _buildEarningsHero(),
+              _buildIncomingSection(),
+              _buildQuickStats(),
+              _buildPeakHours(),
+              _buildVehicleInfo(),
+              if (_recent.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+                  child: Text('Recent Trips',
+                      style: GoogleFonts.plusJakartaSans(
+                          fontSize: 16, fontWeight: FontWeight.w800)),
+                ),
+                ..._recent.map((r) => _RecentTile(ride: r)),
               ],
-            ),
+            ]),
           ),
         ),
       ),
     );
   }
 
+  GlassTheme get _glass => Theme.of(context).extension<GlassTheme>()!;
+  Color get _text => Theme.of(context).colorScheme.onSurface;
+  Color get _green => Theme.of(context).colorScheme.primary;
+
   Widget _buildHeader() {
-    final cs = Theme.of(context).colorScheme;
     final hour = DateTime.now().hour;
     final greeting = hour < 12
         ? 'Good morning'
         : hour < 17
             ? 'Good afternoon'
             : 'Good evening';
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+      child: Row(children: [
         Expanded(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(greeting,
-                style: TextStyle(color: cs.textSecondary, fontSize: 13)),
-            const SizedBox(height: 4),
-            Row(children: [
-              Flexible(
-                child: Text(_driverName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 20, fontWeight: FontWeight.w600)),
-              ),
-              const SizedBox(width: 10),
-              _buildOnlineToggle(),
-            ]),
-          ]),
-        ),
-        Row(children: [
-          IconButton(
-            icon: Icon(Icons.settings_outlined, color: cs.textSecondary),
-            onPressed: () => setState(() => _tab = 3),
-          ),
-          GestureDetector(
-            onTap: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const DriverProfileScreen())),
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppTheme.primary, AppTheme.accent],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Center(
-                child: Text(
-                  _driverName.isNotEmpty ? _driverName[0].toUpperCase() : 'D',
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold),
-                ),
-              ),
-            ),
-          ),
-        ]),
-      ],
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('$greeting 👋',
+              style: GoogleFonts.plusJakartaSans(
+                  color: _glass.textSecondary, fontSize: 13)),
+          const SizedBox(height: 2),
+          Text(_driverName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.plusJakartaSans(
+                  color: _text, fontSize: 22, fontWeight: FontWeight.w800)),
+        ])),
+        _buildOnlineToggle(),
+        const SizedBox(width: 12),
+        CircleAvatar(
+            radius: 21,
+            backgroundColor: _green,
+            child: Text(
+                _driverName.isNotEmpty ? _driverName[0].toUpperCase() : 'D',
+                style: GoogleFonts.plusJakartaSans(
+                    color: Colors.white, fontWeight: FontWeight.w800))),
+      ]),
     );
   }
 
-  /// Hero online/offline toggle button — 3 states: OFFLINE / VEHICLE FULL / ONLINE
   Widget _buildOnlineToggle() {
-    final cs = Theme.of(context).colorScheme;
     final online = _isOnline && !_isUnderReview;
-    final statusColor = online ? cs.appAccent : cs.appRed;
-
-    return Container(
-      padding: const EdgeInsets.only(left: 8),
-      decoration: BoxDecoration(
-        color: statusColor.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: statusColor.withValues(alpha: 0.35)),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 6),
-        Text(online ? 'ONLINE' : 'OFFLINE',
-            style: TextStyle(
-                color: statusColor, fontSize: 10, fontWeight: FontWeight.bold)),
-        Transform.scale(
-          scale: 0.72,
-          child: Switch(
-            value: online,
-            activeThumbColor: cs.appAccent,
-            onChanged: _isUnderReview || _togglingOnline
-                ? null
-                : (_) => _toggleOnline(),
-          ),
-        ),
-      ]),
-    );
-  }
-
-  Widget _buildEarningsCard() => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(18),
+    final color = online ? _green : AppTheme.danger;
+    return GestureDetector(
+      onTap: _isUnderReview || _togglingOnline ? null : _toggleOnline,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [AppTheme.primary, Color(0xFF9C94FF)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(18),
+          color: color.withValues(alpha: online ? 0.15 : 0.10),
+          borderRadius: BorderRadius.circular(50),
+          border:
+              Border.all(color: color.withValues(alpha: online ? 0.40 : 0.30)),
         ),
-        child:
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text("Today's Earnings",
-                style: TextStyle(color: Colors.white70, fontSize: 12)),
-            const SizedBox(height: 4),
-            Text('₦${_todayEarnings.toStringAsFixed(0)}',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold)),
-          ]),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            const Text('Trips today',
-                style: TextStyle(color: Colors.white70, fontSize: 12)),
-            const SizedBox(height: 4),
-            Text('$_todayTrips',
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold)),
-          ]),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  boxShadow: online
+                      ? [
+                          BoxShadow(
+                              color: color.withValues(alpha: 0.55),
+                              blurRadius: 10)
+                        ]
+                      : null)),
+          const SizedBox(width: 7),
+          Text(online ? 'ONLINE' : 'OFFLINE',
+              style: GoogleFonts.plusJakartaSans(
+                  color: color, fontSize: 12, fontWeight: FontWeight.w800)),
         ]),
-      );
-
-  Widget _buildRatingCard() {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: cs.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: cs.border, width: 0.5),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Rating', style: TextStyle(color: cs.textSecondary, fontSize: 11)),
-        const SizedBox(height: 6),
-        Row(children: [
-          const Text('⭐', style: TextStyle(fontSize: 16)),
-          const SizedBox(width: 4),
-          Text(_rating > 0 ? _rating.toStringAsFixed(1) : '—',
-              style:
-                  const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+    );
+  }
+
+  Widget _buildEarningsHero() {
+    final canWithdraw = _todayEarnings >= 1000;
+    return GlassCard(
+      margin: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      borderRadius: 24,
+      padding: const EdgeInsets.all(24),
+      child: Stack(children: [
+        Positioned(
+            top: -30,
+            right: -22,
+            child: ImageFiltered(
+                imageFilter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                child: Container(
+                    width: 80,
+                    height: 80,
+                    decoration: BoxDecoration(
+                        color: _green.withValues(alpha: 0.12),
+                        shape: BoxShape.circle)))),
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text("Today's Earnings",
+              style: GoogleFonts.plusJakartaSans(
+                  color: _glass.textSecondary, fontSize: 13)),
+          const SizedBox(height: 4),
+          Text('₦${_todayEarnings.toStringAsFixed(2)}',
+              style: GoogleFonts.plusJakartaSans(
+                  color: _green, fontSize: 42, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 4),
+          Row(children: [
+            _StatPill(text: '🚗 $_todayTrips trips'),
+            const SizedBox(width: 8),
+            _StatPill(text: '⭐ ${_rating.toStringAsFixed(1)} rating'),
+          ]),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(
+                child: OutlinedButton(
+                    onPressed: () => setState(() => _tab = 1),
+                    style: OutlinedButton.styleFrom(
+                        foregroundColor: _green,
+                        side: BorderSide(color: _green),
+                        shape: const StadiumBorder()),
+                    child: Text('View Earnings',
+                        style: GoogleFonts.plusJakartaSans(
+                            fontWeight: FontWeight.w800)))),
+            const SizedBox(width: 10),
+            Expanded(
+                child: ElevatedButton(
+                    onPressed:
+                        canWithdraw ? () => setState(() => _tab = 1) : null,
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: canWithdraw
+                            ? _green
+                            : _glass.textSecondary.withValues(alpha: 0.25),
+                        foregroundColor: Colors.black,
+                        shape: const StadiumBorder()),
+                    child: Text('Withdraw',
+                        style: GoogleFonts.plusJakartaSans(
+                            fontWeight: FontWeight.w800)))),
+          ]),
         ]),
-        Text('$_totalTrips trips',
-            style: TextStyle(color: cs.textSecondary, fontSize: 10)),
       ]),
     );
   }
 
-  Widget _buildVehicleCard() {
-    final cs = Theme.of(context).colorScheme;
-    final icon = _vehicleType == 'car'
-        ? '🚗'
-        : _vehicleType == 'bike'
-            ? '🏍'
-            : '🛺';
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: cs.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: cs.border, width: 0.5),
-      ),
+  Widget _buildIncomingSection() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Vehicle',
-            style: TextStyle(color: cs.textSecondary, fontSize: 11)),
-        const SizedBox(height: 6),
         Row(children: [
-          Text(icon, style: const TextStyle(fontSize: 18)),
-          const SizedBox(width: 6),
           Expanded(
-              child: Text(_vehiclePlate,
-                  style: const TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.bold),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis)),
+              child: Text('Incoming Requests',
+                  style: GoogleFonts.plusJakartaSans(
+                      color: _text,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800))),
+          if (_isOnline)
+            Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                    color: _green,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                          color: _green.withValues(alpha: 0.5), blurRadius: 10)
+                    ])),
         ]),
-        Text(_vehicleType.toUpperCase(),
-            style: TextStyle(color: cs.textSecondary, fontSize: 10)),
+        const SizedBox(height: 10),
+        _buildIncoming(),
       ]),
     );
   }
 
   Widget _buildIncoming() {
     if (!_isOnline) {
-      return _fallback(Icons.wifi_off_rounded,
-          'You are offline.\nTap GO ONLINE to start accepting rides.');
+      return _offlineCard();
     }
     if (_isVehicleFull) {
-      return _fallback(Icons.airline_seat_recline_normal,
-          'Vehicle Full mode is ON.\nTap SEATS AVAILABLE to receive requests.');
+      return _messageCard(Icons.airline_seat_recline_normal, 'Vehicle full',
+          'Set seats available to receive requests', AppTheme.amber);
     }
     if (_connecting) {
-      return const Center(
-          child: Padding(
-        padding: EdgeInsets.symmetric(vertical: 24),
-        child: CircularProgressIndicator(color: AppTheme.primary),
-      ));
+      return _onlineWaitingCard();
     }
     if (_streamError) {
-      return _fallback(Icons.wifi_off, 'Connection error. Check internet.');
+      return _messageCard(Icons.wifi_off_rounded, 'Connection error',
+          'Check internet and try again', AppTheme.danger);
     }
     if (_incoming.isEmpty) {
-      return _fallback(Icons.radar, 'No incoming requests right now.');
+      return _onlineWaitingCard();
     }
     return Column(
-      children: _incoming
-          .map((r) => _RideCard(ride: r, onAccept: () => _acceptRide(r)))
-          .toList(),
+        children: _incoming
+            .map((r) => _RideCard(ride: r, onAccept: () => _acceptRide(r)))
+            .toList());
+  }
+
+  Widget _offlineCard() => GlassCard(
+      borderRadius: 20,
+      padding: const EdgeInsets.all(20),
+      child: Center(
+          child: Column(children: [
+        Icon(Icons.power_settings_new,
+            size: 48, color: AppTheme.danger.withValues(alpha: 0.5)),
+        const SizedBox(height: 12),
+        Text("You're offline",
+            style: GoogleFonts.plusJakartaSans(
+                color: _text, fontSize: 16, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 4),
+        Text('Go online to receive trip requests',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.plusJakartaSans(
+                color: _glass.textSecondary, fontSize: 13)),
+      ])));
+
+  Widget _onlineWaitingCard() => GlassCard(
+      borderRadius: 20,
+      padding: const EdgeInsets.all(20),
+      child: Center(
+          child: Column(children: [
+        SizedBox(
+            width: 32,
+            height: 32,
+            child: CircularProgressIndicator(color: _green, strokeWidth: 2)),
+        const SizedBox(height: 16),
+        Text('Looking for trips nearby...',
+            style: GoogleFonts.plusJakartaSans(
+                color: _text, fontSize: 14, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        Text('Abuja • ${_vehicleType.toUpperCase()}',
+            style: GoogleFonts.plusJakartaSans(
+                color: _glass.textSecondary, fontSize: 12)),
+      ])));
+
+  Widget _messageCard(
+          IconData icon, String title, String subtitle, Color color) =>
+      GlassCard(
+          borderRadius: 20,
+          padding: const EdgeInsets.all(20),
+          child: Center(
+              child: Column(children: [
+            Icon(icon, color: color, size: 40),
+            const SizedBox(height: 10),
+            Text(title,
+                style: GoogleFonts.plusJakartaSans(
+                    color: _text, fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text(subtitle,
+                style: GoogleFonts.plusJakartaSans(
+                    color: _glass.textSecondary, fontSize: 13)),
+          ])));
+
+  Widget _buildQuickStats() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      child: Row(children: [
+        Expanded(
+            child: _StatCard(
+                icon: Icons.calendar_view_week,
+                value: '$_todayTrips',
+                label: 'This Week')),
+        const SizedBox(width: 10),
+        Expanded(
+            child: _StatCard(
+                icon: Icons.calendar_month,
+                value: '$_totalTrips',
+                label: 'This Month')),
+        const SizedBox(width: 10),
+        Expanded(
+            child: _StatCard(
+                icon: Icons.all_inclusive,
+                value: '$_totalTrips',
+                label: 'All Time')),
+      ]),
     );
   }
 
-  Widget _fallback(IconData icon, String msg) {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: cs.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: cs.border, width: 0.5),
-      ),
-      child: Column(children: [
-        Icon(icon, color: cs.primary, size: 36),
+  Widget _buildPeakHours() {
+    const times = ['7-9 AM', '12-2 PM', '5-7 PM', '8-10 PM'];
+    return GlassCard(
+      margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      borderRadius: 20,
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.trending_up, color: _green, size: 22),
+          const SizedBox(width: 8),
+          Expanded(
+              child: Text('Peak Hours',
+                  style: GoogleFonts.plusJakartaSans(
+                      color: _text,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800))),
+          Text('View all',
+              style: GoogleFonts.plusJakartaSans(
+                  color: AppTheme.amber,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800)),
+        ]),
         const SizedBox(height: 10),
-        Text(msg,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: cs.textSecondary, fontSize: 13)),
+        SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+                children: times.map((time) {
+              final peak = time == '5-7 PM' || time == '8-10 PM';
+              return GlassCard(
+                  margin: const EdgeInsets.only(right: 8),
+                  borderRadius: 50,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  borderColor: peak ? _green : null,
+                  child: Text(time,
+                      style: GoogleFonts.plusJakartaSans(
+                          color: peak ? _green : _text,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700)));
+            }).toList())),
+      ]),
+    );
+  }
+
+  Widget _buildVehicleInfo() {
+    final verified = _verificationStatus == 'approved' ||
+        _verificationStatus == 'verified' ||
+        !_isUnderReview;
+    return GlassCard(
+      margin: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+      borderRadius: 20,
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.directions_car_rounded, color: _green, size: 22),
+          const SizedBox(width: 8),
+          Text('My Vehicle',
+              style: GoogleFonts.plusJakartaSans(
+                  color: _text, fontSize: 14, fontWeight: FontWeight.w800))
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          _Badge(label: _vehicleType.toUpperCase(), color: _green),
+          const SizedBox(width: 10),
+          Expanded(
+              child: Text(_vehiclePlate,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.plusJakartaSans(
+                      color: _text,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800))),
+          _Badge(
+              label: verified ? 'VERIFIED' : 'PENDING',
+              color: verified ? _green : AppTheme.amber),
+        ]),
       ]),
     );
   }
 
   Widget _buildBottomNav() {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: cs.surface,
-        border: Border(top: BorderSide(color: cs.border, width: 0.5)),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _NavItem(
-              icon: Icons.home_rounded,
-              label: 'Home',
-              selected: _tab == 0,
-              onTap: () => setState(() => _tab = 0)),
-          _NavItem(
-              icon: Icons.bar_chart_rounded,
-              label: 'Earnings',
-              selected: _tab == 1,
-              onTap: () => setState(() => _tab = 1)),
-          _NavItem(
-              icon: Icons.history_rounded,
-              label: 'History',
-              selected: _tab == 2,
-              onTap: () => setState(() => _tab = 2)),
-          _NavItem(
-              icon: Icons.settings_outlined,
-              label: 'Settings',
-              selected: _tab == 3,
-              onTap: () => setState(() => _tab = 3)),
-        ],
-      ),
-    );
-  }
-}
-
-// ─── WIDGETS ──────────────────────────────────────────────────
-
-class _NavItem extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  const _NavItem(
-      {required this.icon,
-      required this.label,
-      required this.selected,
-      required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          decoration: BoxDecoration(
-            color: selected
-                ? cs.primary.withValues(alpha: 0.15)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
+    final tabs = [
+      (Icons.home_rounded, 'Home'),
+      (Icons.account_balance_wallet_rounded, 'Earnings'),
+      (Icons.history_rounded, 'History'),
+      (Icons.settings_rounded, 'Settings'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+          child: Container(
+            decoration: BoxDecoration(
+                color: _glass.navBackground,
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: _glass.glassBorder),
+                boxShadow: [
+                  BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.25),
+                      blurRadius: 30,
+                      offset: const Offset(0, -4))
+                ]),
+            child: Row(
+                children: List.generate(tabs.length, (index) {
+              final selected = _tab == index;
+              return Expanded(
+                  child: GestureDetector(
+                      onTap: () => setState(() => _tab = index),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          decoration: BoxDecoration(
+                              color: selected
+                                  ? _glass.glassHover
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(16)),
+                          child:
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(tabs[index].$1,
+                                color: selected ? _text : _glass.textSecondary,
+                                size: 22),
+                            const SizedBox(height: 4),
+                            Text(tabs[index].$2,
+                                style: GoogleFonts.plusJakartaSans(
+                                    color: selected
+                                        ? _green
+                                        : _glass.textSecondary,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 4),
+                            Container(
+                                width: 4,
+                                height: 4,
+                                decoration: BoxDecoration(
+                                    color: selected
+                                        ? AppTheme.amber
+                                        : Colors.transparent,
+                                    shape: BoxShape.circle)),
+                          ]),
+                        ),
+                      )));
+            })),
           ),
-          child: Icon(icon,
-              color: selected ? cs.primary : cs.textSecondary, size: 22),
         ),
-        const SizedBox(height: 2),
-        Text(label,
-            style: TextStyle(
-              color: selected ? cs.primary : cs.textSecondary,
-              fontSize: 10,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-            )),
-      ]),
+      ),
     );
   }
 }
 
-class _QuickCard extends StatelessWidget {
-  final IconData icon;
+class _StatPill extends StatelessWidget {
+  final String text;
+  const _StatPill({required this.text});
+
+  @override
+  Widget build(BuildContext context) => GlassCard(
+      borderRadius: 50,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      child: Text(text,
+          style: GoogleFonts.plusJakartaSans(
+              fontSize: 12, fontWeight: FontWeight.w700)));
+}
+
+class _Badge extends StatelessWidget {
   final String label;
-  final String sub;
-  final VoidCallback onTap;
-  const _QuickCard(
-      {required this.icon,
-      required this.label,
-      required this.sub,
-      required this.onTap});
+  final Color color;
+  const _Badge({required this.label, required this.color});
+
+  @override
+  Widget build(BuildContext context) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(50),
+          border: Border.all(color: color.withValues(alpha: 0.35))),
+      child: Text(label,
+          style: GoogleFonts.plusJakartaSans(
+              color: color, fontSize: 10, fontWeight: FontWeight.w800)));
+}
+
+class _StatCard extends StatelessWidget {
+  final IconData icon;
+  final String value;
+  final String label;
+  const _StatCard(
+      {required this.icon, required this.value, required this.label});
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: cs.card,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: cs.border, width: 0.5),
-        ),
-        child: Row(children: [
-          Icon(icon, color: cs.primary, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Text(label,
-                    style: const TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.w600)),
-                Text(sub,
-                    style: TextStyle(color: cs.textSecondary, fontSize: 10)),
-              ])),
-          Icon(Icons.chevron_right, color: cs.textSecondary, size: 16),
-        ]),
-      ),
-    );
+    final glass = Theme.of(context).extension<GlassTheme>()!;
+    final green = Theme.of(context).colorScheme.primary;
+    final text = Theme.of(context).colorScheme.onSurface;
+    return GlassCard(
+        height: 90,
+        borderRadius: 16,
+        padding: const EdgeInsets.all(10),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, color: green, size: 22),
+          const SizedBox(height: 6),
+          Text(value,
+              style: GoogleFonts.plusJakartaSans(
+                  color: text, fontSize: 18, fontWeight: FontWeight.w800)),
+          Text(label,
+              style: GoogleFonts.plusJakartaSans(
+                  color: glass.textSecondary, fontSize: 10)),
+        ]));
   }
 }
 
@@ -784,88 +826,79 @@ class _RideCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final glass = Theme.of(context).extension<GlassTheme>()!;
+    final green = Theme.of(context).colorScheme.primary;
     final pickup = ride.pickupLocation.split('|')[0];
     final dest = ride.destination.split('|')[0];
-    final icon = ride.rideType == RideType.car
-        ? '🚗'
-        : ride.rideType == RideType.bike
-            ? '🏍'
-            : '🛺';
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cs.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: cs.primary.withValues(alpha: 0.3)),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+    return GlassCard(
+        margin: const EdgeInsets.only(bottom: 12),
+        borderRadius: 20,
+        padding: const EdgeInsets.all(16),
+        borderColor: green.withValues(alpha: 0.35),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Text(icon, style: const TextStyle(fontSize: 18)),
-            const SizedBox(width: 8),
-            Text(ride.rideType.name.toUpperCase(),
-                style: TextStyle(
-                    color: cs.primary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12)),
+            _Badge(label: ride.rideType.name.toUpperCase(), color: green),
+            const Spacer(),
+            Text('₦${ride.fare.toStringAsFixed(0)}',
+                style: GoogleFonts.plusJakartaSans(
+                    color: green, fontSize: 22, fontWeight: FontWeight.w800)),
           ]),
-          Text('₦${ride.fare.toStringAsFixed(0)}',
-              style:
-                  const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-        ]),
-        const SizedBox(height: 10),
-        Row(children: [
-          Icon(Icons.circle, color: cs.primary, size: 9),
-          const SizedBox(width: 8),
-          Expanded(
-              child: Text(pickup,
-                  style: const TextStyle(fontSize: 13),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis)),
-        ]),
-        Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: Container(width: 1, height: 12, color: cs.border)),
-        Row(children: [
-          Icon(Icons.square_rounded, color: cs.appAccent, size: 9),
-          const SizedBox(width: 8),
-          Expanded(
-              child: Text(dest,
-                  style: const TextStyle(fontSize: 13),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis)),
-        ]),
-        const SizedBox(height: 14),
-        Row(children: [
-          Expanded(
-              child: ElevatedButton(
-            onPressed: onAccept,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.accent,
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              minimumSize: Size.zero,
-            ),
-            child: const Text('Accept',
-                style: TextStyle(
-                    color: Colors.black, fontWeight: FontWeight.bold)),
-          )),
-          const SizedBox(width: 10),
-          Expanded(
-              child: OutlinedButton(
-            onPressed: () {},
-            style: OutlinedButton.styleFrom(
-              side: BorderSide(color: cs.border),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              minimumSize: Size.zero,
-            ),
-            child: Text('Decline', style: TextStyle(color: cs.textSecondary)),
-          )),
-        ]),
-      ]),
-    );
+          const SizedBox(height: 12),
+          _RouteRow(color: green, text: pickup),
+          Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Container(width: 1, height: 14, color: glass.glassBorder)),
+          _RouteRow(color: glass.textSecondary, text: dest),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(
+                child: OutlinedButton(
+                    onPressed: () {},
+                    style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.danger,
+                        side: const BorderSide(color: AppTheme.danger),
+                        shape: const StadiumBorder()),
+                    child: Text('Decline',
+                        style: GoogleFonts.plusJakartaSans(
+                            fontWeight: FontWeight.w800)))),
+            const SizedBox(width: 12),
+            Expanded(
+                child: ElevatedButton(
+                    onPressed: onAccept,
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: green,
+                        foregroundColor: Colors.black,
+                        minimumSize: const Size.fromHeight(48),
+                        shape: const StadiumBorder()),
+                    child: Text('Accept',
+                        style: GoogleFonts.plusJakartaSans(
+                            fontWeight: FontWeight.w800)))),
+          ]),
+        ]));
   }
+}
+
+class _RouteRow extends StatelessWidget {
+  final Color color;
+  final String text;
+  const _RouteRow({required this.color, required this.text});
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 10),
+        Expanded(
+            child: Text(text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700))),
+      ]);
 }
 
 class _RecentTile extends StatelessWidget {
@@ -874,31 +907,58 @@ class _RecentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final glass = Theme.of(context).extension<GlassTheme>()!;
+    final green = Theme.of(context).colorScheme.primary;
     final dest = ride.destination.split('|')[0];
     final earning = ride.fare * (1 - AppConstants.commissionPercent);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: cs.card,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: cs.border, width: 0.5),
-      ),
-      child: Row(children: [
-        Icon(Icons.check_circle_outline, color: cs.appAccent, size: 18),
-        const SizedBox(width: 10),
-        Expanded(
-            child: Text(dest,
-                style: const TextStyle(fontSize: 13),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis)),
-        Text('₦${earning.toStringAsFixed(0)}',
-            style: TextStyle(
-                color: cs.appAccent,
-                fontWeight: FontWeight.bold,
-                fontSize: 13)),
-      ]),
-    );
+    return GlassCard(
+        margin: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+        borderRadius: 16,
+        padding: const EdgeInsets.all(12),
+        child: Row(children: [
+          Icon(Icons.check_circle_outline, color: green, size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+              child: Text(dest,
+                  style: GoogleFonts.plusJakartaSans(
+                      fontSize: 13, fontWeight: FontWeight.w700),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis)),
+          Text('₦${earning.toStringAsFixed(0)}',
+              style: GoogleFonts.plusJakartaSans(
+                  color: green, fontWeight: FontWeight.w800, fontSize: 13)),
+          Icon(Icons.chevron_right, color: glass.textSecondary, size: 16),
+        ]));
   }
+}
+
+class _AmbientBackground extends StatelessWidget {
+  const _AmbientBackground();
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        Positioned(
+            top: -90,
+            left: -80,
+            child: _BlurCircle(
+                size: 220, color: AppTheme.green.withValues(alpha: 0.08))),
+        const Positioned(
+            bottom: 100,
+            right: -70,
+            child: _BlurCircle(size: 180, color: Color(0x147B5EA7))),
+      ]);
+}
+
+class _BlurCircle extends StatelessWidget {
+  final double size;
+  final Color color;
+  const _BlurCircle({required this.size, required this.color});
+
+  @override
+  Widget build(BuildContext context) => ImageFiltered(
+      imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+      child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle)));
 }

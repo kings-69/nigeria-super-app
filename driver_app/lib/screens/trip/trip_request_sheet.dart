@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:shared/shared.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:shared/shared.dart' hide AppTheme;
+import '../../theme/app_theme.dart';
+import '../../widgets/glass_card.dart';
 import 'active_trip_screen.dart';
 
 class TripRequestSheet extends StatefulWidget {
@@ -9,25 +12,24 @@ class TripRequestSheet extends StatefulWidget {
   final double passengerRating;
   final String paymentMethod;
 
-  const TripRequestSheet({
-    super.key,
-    required this.ride,
-    required this.passengerName,
-    required this.passengerRating,
-    required this.paymentMethod,
-  });
+  const TripRequestSheet(
+      {super.key,
+      required this.ride,
+      required this.passengerName,
+      required this.passengerRating,
+      required this.paymentMethod});
 
   static Future<void> show(BuildContext context, RideModel ride) {
     return showModalBottomSheet(
       context: context,
       isDismissible: false,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => TripRequestSheet(
-        ride: ride,
-        passengerName: 'Passenger',
-        passengerRating: 4.7,
-        paymentMethod: 'cash',
-      ),
+          ride: ride,
+          passengerName: 'Passenger',
+          passengerRating: 4.7,
+          paymentMethod: 'cash'),
     );
   }
 
@@ -43,14 +45,14 @@ class _TripRequestSheetState extends State<TripRequestSheet> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
-        t.cancel();
+        timer.cancel();
         return;
       }
       setState(() => _seconds--);
       if (_seconds <= 0) {
-        t.cancel();
+        timer.cancel();
         if (mounted) Navigator.pop(context);
       }
     });
@@ -70,12 +72,10 @@ class _TripRequestSheetState extends State<TripRequestSheet> {
     Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => ActiveTripScreen(
-            ride: widget.ride,
-            passengerName: widget.passengerName,
-            passengerPhone: '+2348012345678',
-          ),
-        ));
+            builder: (_) => ActiveTripScreen(
+                ride: widget.ride,
+                passengerName: widget.passengerName,
+                passengerPhone: '+2348012345678')));
   }
 
   void _decline() {
@@ -85,150 +85,148 @@ class _TripRequestSheetState extends State<TripRequestSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final glass = Theme.of(context).extension<GlassTheme>()!;
+    final text = Theme.of(context).colorScheme.onSurface;
     final pickup = widget.ride.pickupLocation.split('|')[0];
     final dest = widget.ride.destination.split('|')[0];
     final isCash = widget.paymentMethod == 'cash';
-    final countdownColor = _seconds > 5 ? cs.appAccent : cs.appRed;
+    final countdownColor = _seconds < 5
+        ? AppTheme.danger
+        : _seconds < 10
+            ? AppTheme.amber
+            : glass.textSecondary;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: cs.card,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+    return GlassCard(
+      borderRadius: 28,
       padding: const EdgeInsets.all(24),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                  color: cs.border, borderRadius: BorderRadius.circular(2))),
-          const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('New Trip Request',
-                    style:
-                        TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                Row(children: [
-                  const Text('⭐', style: TextStyle(fontSize: 13)),
-                  const SizedBox(width: 4),
-                  Text('${widget.passengerRating}  •  ${widget.passengerName}',
-                      style: TextStyle(color: cs.textSecondary, fontSize: 13)),
-                ]),
-              ]),
-              Stack(alignment: Alignment.center, children: [
-                SizedBox(
-                  width: 52,
-                  height: 52,
-                  child: CircularProgressIndicator(
-                    value: _seconds / 15,
-                    color: countdownColor,
-                    backgroundColor: cs.border,
-                    strokeWidth: 4,
-                  ),
-                ),
-                Text('$_seconds',
-                    style: TextStyle(
-                        color: countdownColor,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16)),
-              ]),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('₦${widget.ride.fare.toStringAsFixed(0)}',
-                  style: const TextStyle(
-                      fontSize: 28, fontWeight: FontWeight.bold)),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+                child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                        color: glass.glassBorder,
+                        borderRadius: BorderRadius.circular(2)))),
+            const SizedBox(height: 16),
+            Row(children: [
+              Expanded(
+                  child: Text('New Ride Request',
+                      style: GoogleFonts.plusJakartaSans(
+                          color: text,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800))),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: (isCash ? cs.appAccent : cs.primary)
-                      .withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                      color: isCash ? cs.appAccent : cs.primary, width: 0.5),
-                ),
-                child: Text(
-                  isCash ? '💵 CASH' : '💳 CARD',
-                  style: TextStyle(
-                    color: isCash ? cs.appAccent : cs.primary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _LocationRow(icon: Icons.circle, color: cs.primary, text: pickup),
-          Padding(
-              padding: const EdgeInsets.only(left: 4),
-              child: Container(width: 1, height: 16, color: cs.border)),
-          _LocationRow(
-              icon: Icons.square_rounded, color: cs.appAccent, text: dest),
-          const SizedBox(height: 24),
-          Row(children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: _decline,
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: cs.appRed),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-                child: Text('DECLINE',
-                    style: TextStyle(
-                        color: cs.appRed, fontWeight: FontWeight.bold)),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: ElevatedButton(
-                onPressed: _accept,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.accent,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-                child: const Text('ACCEPT',
-                    style: TextStyle(
-                        color: Colors.black, fontWeight: FontWeight.bold)),
-              ),
-            ),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                      color: countdownColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(50),
+                      border: Border.all(
+                          color: countdownColor.withValues(alpha: 0.35))),
+                  child: Text('${_seconds}s',
+                      style: GoogleFonts.plusJakartaSans(
+                          color: countdownColor, fontWeight: FontWeight.w800))),
+            ]),
+            const SizedBox(height: 16),
+            GlassCard(
+                borderRadius: 16,
+                padding: const EdgeInsets.all(16),
+                child: Column(children: [
+                  _LocationRow(color: AppTheme.green, text: pickup),
+                  Padding(
+                      padding: const EdgeInsets.only(left: 4),
+                      child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                              width: 1, height: 18, color: glass.glassBorder))),
+                  _LocationRow(color: glass.textSecondary, text: dest),
+                ])),
+            const SizedBox(height: 12),
+            Row(children: [
+              GlassCard(
+                  borderRadius: 50,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  borderColor: AppTheme.green,
+                  child: Text('₦${widget.ride.fare.toStringAsFixed(0)}',
+                      style: GoogleFonts.plusJakartaSans(
+                          color: AppTheme.green,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800))),
+              const SizedBox(width: 8),
+              Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                      color: (isCash ? AppTheme.amber : Colors.blue)
+                          .withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(50)),
+                  child: Text(isCash ? 'CASH' : 'CARD',
+                      style: GoogleFonts.plusJakartaSans(
+                          color: isCash ? AppTheme.amber : Colors.blue,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800))),
+              const SizedBox(width: 8),
+              GlassCard(
+                  borderRadius: 50,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  child: Text('~5 km',
+                      style: GoogleFonts.plusJakartaSans(
+                          color: glass.textSecondary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700))),
+            ]),
+            const SizedBox(height: 20),
+            Row(children: [
+              Expanded(
+                  child: OutlinedButton(
+                      onPressed: _decline,
+                      style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.danger,
+                          side: const BorderSide(color: AppTheme.danger),
+                          minimumSize: const Size.fromHeight(54),
+                          shape: const StadiumBorder()),
+                      child: Text('Decline',
+                          style: GoogleFonts.plusJakartaSans(
+                              fontSize: 15, fontWeight: FontWeight.w800)))),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: ElevatedButton(
+                      onPressed: _accept,
+                      style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.green,
+                          foregroundColor: Colors.black,
+                          minimumSize: const Size.fromHeight(54),
+                          shape: const StadiumBorder()),
+                      child: Text('Accept',
+                          style: GoogleFonts.plusJakartaSans(
+                              fontSize: 15, fontWeight: FontWeight.w800)))),
+            ]),
           ]),
-          const SizedBox(height: 8),
-        ],
-      ),
     );
   }
 }
 
 class _LocationRow extends StatelessWidget {
-  final IconData icon;
   final Color color;
   final String text;
-  const _LocationRow(
-      {required this.icon, required this.color, required this.text});
-
+  const _LocationRow({required this.color, required this.text});
   @override
   Widget build(BuildContext context) => Row(children: [
-        Icon(icon, color: color, size: 10),
+        Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 10),
         Expanded(
             child: Text(text,
-                style: const TextStyle(fontSize: 14),
                 maxLines: 1,
-                overflow: TextOverflow.ellipsis)),
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                    fontSize: 14, fontWeight: FontWeight.w800))),
       ]);
 }

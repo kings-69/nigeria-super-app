@@ -1,19 +1,26 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../services/admin_service.dart';
+import '../theme/app_theme.dart';
 import '../theme/admin_theme.dart';
+import '../theme/theme_provider.dart';
+import '../widgets/glass_card.dart';
+import 'analytics_screen.dart';
 import 'dashboard_screen.dart';
 import 'driver_approval_screen.dart';
-import 'user_management_screen.dart';
-import 'live_rides_screen.dart';
 import 'fare_management_screen.dart';
+import 'live_rides_screen.dart';
+import 'logs_screen.dart';
 import 'promo_codes_screen.dart';
 import 'support_tickets_screen.dart';
-import 'analytics_screen.dart';
-import 'logs_screen.dart';
+import 'user_management_screen.dart';
 
 class AdminShell extends StatefulWidget {
   const AdminShell({super.key});
+
   @override
   State<AdminShell> createState() => _AdminShellState();
 }
@@ -49,182 +56,232 @@ class _AdminShellState extends State<AdminShell> {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.of(context).size.width;
-    // Auto-collapse on smaller screens
     final sidebarWidth =
         (width < 900 || _collapsed) ? kSidebarCollapsed : kSidebarWidth;
     final showLabels = sidebarWidth == kSidebarWidth;
+    final glass = Theme.of(context).extension<GlassTheme>()!;
+    final text = Theme.of(context).colorScheme.onSurface;
+    final amber = Theme.of(context).colorScheme.primary;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: kBg,
-      body: Row(
+      body: Stack(
         children: [
-          // Sidebar
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: sidebarWidth,
-            color: kSurface,
-            child: Column(
-              children: [
-                // Logo
-                Container(
-                  height: 60,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: const BoxDecoration(
-                    border:
-                        Border(bottom: BorderSide(color: kBorder, width: 0.5)),
-                  ),
-                  child: Row(children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                          color: kPrimary,
-                          borderRadius: BorderRadius.circular(8)),
-                      child: const Icon(Icons.admin_panel_settings,
-                          color: Colors.white, size: 18),
-                    ),
-                    if (showLabels) ...[
-                      const SizedBox(width: 10),
-                      const Text('Admin',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15)),
-                    ],
-                    const Spacer(),
-                    if (showLabels)
-                      IconButton(
-                        onPressed: () => setState(() => _collapsed = true),
-                        icon: const Icon(Icons.chevron_left,
-                            color: kTextSec, size: 18),
-                        padding: EdgeInsets.zero,
-                      ),
-                  ]),
-                ),
-                if (!showLabels)
-                  IconButton(
-                    onPressed: () => setState(() => _collapsed = false),
-                    icon: const Icon(Icons.chevron_right,
-                        color: kTextSec, size: 18),
-                  ),
-                // Nav items
-                Expanded(
-                  child: ListView.builder(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    itemCount: _items.length,
-                    itemBuilder: (_, i) {
-                      final selected = _selected == i;
-                      return Tooltip(
-                        message: showLabels ? '' : _items[i].$2,
-                        child: InkWell(
-                          onTap: () => setState(() => _selected = i),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 150),
-                            margin: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 2),
-                            padding: EdgeInsets.symmetric(
-                                horizontal: showLabels ? 12 : 0, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? kPrimary.withValues(alpha: 0.15)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: showLabels
-                                  ? MainAxisAlignment.start
-                                  : MainAxisAlignment.center,
-                              children: [
-                                Icon(_items[i].$1,
-                                    color: selected ? kPrimary : kTextSec,
-                                    size: 20),
-                                if (showLabels) ...[
-                                  const SizedBox(width: 10),
-                                  Text(_items[i].$2,
-                                      style: TextStyle(
-                                        color: selected ? kPrimary : kTextSec,
-                                        fontSize: 13,
-                                        fontWeight: selected
-                                            ? FontWeight.w600
-                                            : FontWeight.normal,
-                                      )),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
+          if (isDark) ...[
+            Positioned(
+              top: -80,
+              left: -80,
+              child:
+                  _BlurCircle(size: 220, color: amber.withValues(alpha: 0.08)),
             ),
-          ),
-          // Main content
-          Expanded(
-            child: Column(
-              children: [
-                // Top bar
-                Container(
-                  height: 60,
-                  decoration: const BoxDecoration(
-                    color: kSurface,
-                    border:
-                        Border(bottom: BorderSide(color: kBorder, width: 0.5)),
-                  ),
-                  child: LayoutBuilder(builder: (context, constraints) {
-                    final compact = constraints.maxWidth < 440;
-                    return Padding(
-                      padding:
-                          EdgeInsets.symmetric(horizontal: compact ? 8 : 20),
-                      child: Row(children: [
-                        Expanded(
-                          child: Text(
-                            _items[_selected].$2,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600),
+            const Positioned(
+              right: -70,
+              bottom: 80,
+              child: _BlurCircle(size: 180, color: Color(0x147B5EA7)),
+            ),
+          ],
+          Row(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: SizedBox(
+                  width: sidebarWidth,
+                  child: GlassCard(
+                    borderRadius: 28,
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          height: 64,
+                          child: Row(
+                            children: [
+                              const SizedBox(width: 14),
+                              Container(
+                                width: 34,
+                                height: 34,
+                                decoration: BoxDecoration(
+                                  color: amber,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Icon(Icons.admin_panel_settings,
+                                    color: Colors.black, size: 19),
+                              ),
+                              if (showLabels) ...[
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Admin',
+                                    style: GoogleFonts.plusJakartaSans(
+                                      color: text,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 16,
+                                    ),
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed: () =>
+                                      setState(() => _collapsed = true),
+                                  icon: Icon(Icons.chevron_left,
+                                      color: glass.textSecondary, size: 18),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
-                        if (!compact) ...[
-                          const SizedBox(width: 12),
-                          Flexible(
-                            child: Text(
+                        if (!showLabels)
+                          IconButton(
+                            onPressed: () => setState(() => _collapsed = false),
+                            icon: Icon(Icons.chevron_right,
+                                color: glass.textSecondary, size: 18),
+                          ),
+                        Expanded(
+                          child: ListView.builder(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            itemCount: _items.length,
+                            itemBuilder: (_, index) {
+                              final selected = _selected == index;
+                              return Tooltip(
+                                message: showLabels ? '' : _items[index].$2,
+                                child: GestureDetector(
+                                  onTap: () =>
+                                      setState(() => _selected = index),
+                                  child: Container(
+                                    margin: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 3),
+                                    padding: EdgeInsets.symmetric(
+                                        horizontal: showLabels ? 12 : 0,
+                                        vertical: 11),
+                                    decoration: BoxDecoration(
+                                      color: selected
+                                          ? amber.withValues(alpha: 0.14)
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: selected
+                                          ? Border.all(
+                                              color:
+                                                  amber.withValues(alpha: 0.28))
+                                          : null,
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment: showLabels
+                                          ? MainAxisAlignment.start
+                                          : MainAxisAlignment.center,
+                                      children: [
+                                        Icon(_items[index].$1,
+                                            color: selected
+                                                ? amber
+                                                : glass.textSecondary,
+                                            size: 20),
+                                        if (showLabels) ...[
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Text(
+                                              _items[index].$2,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style:
+                                                  GoogleFonts.plusJakartaSans(
+                                                color: selected
+                                                    ? amber
+                                                    : glass.textSecondary,
+                                                fontSize: 13,
+                                                fontWeight: selected
+                                                    ? FontWeight.w800
+                                                    : FontWeight.w600,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 14, 14, 0),
+                      child: GlassCard(
+                        borderRadius: 24,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 18, vertical: 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _items[_selected].$2,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.plusJakartaSans(
+                                  color: text,
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            Text(
                               AdminService.currentUser?.email ?? '',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  color: kTextSec, fontSize: 12),
+                              style: GoogleFonts.plusJakartaSans(
+                                color: glass.textSecondary,
+                                fontSize: 12,
+                              ),
                             ),
-                          ),
-                        ],
-                        SizedBox(width: compact ? 4 : 12),
-                        if (compact)
-                          IconButton(
-                            tooltip: 'Logout',
-                            onPressed: _logout,
-                            icon:
-                                const Icon(Icons.logout, size: 16, color: kRed),
-                          )
-                        else
-                          TextButton.icon(
-                            onPressed: _logout,
-                            icon:
-                                const Icon(Icons.logout, size: 16, color: kRed),
-                            label: const Text('Logout',
-                                style: TextStyle(color: kRed, fontSize: 12)),
-                          ),
-                      ]),
-                    );
-                  }),
+                            const SizedBox(width: 12),
+                            Consumer<ThemeProvider>(
+                              builder: (context, provider, _) => IconButton(
+                                tooltip: 'Toggle theme',
+                                onPressed: () => provider.setTheme(
+                                  provider.themeMode == ThemeMode.dark
+                                      ? ThemeMode.light
+                                      : ThemeMode.dark,
+                                ),
+                                icon: Icon(
+                                  provider.themeMode == ThemeMode.dark
+                                      ? Icons.dark_mode_rounded
+                                      : Icons.light_mode_rounded,
+                                  color: amber,
+                                  size: 18,
+                                ),
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: _logout,
+                              icon: const Icon(Icons.logout,
+                                  size: 16, color: kRed),
+                              label: Text('Logout',
+                                  style: GoogleFonts.plusJakartaSans(
+                                      color: kRed,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(0, 14, 14, 14),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(24),
+                          child: _screens[_selected],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                // Screen content
-                Expanded(child: _screens[_selected]),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
@@ -235,5 +292,24 @@ class _AdminShellState extends State<AdminShell> {
     final router = GoRouter.of(context);
     await AdminService.logout();
     router.go('/login');
+  }
+}
+
+class _BlurCircle extends StatelessWidget {
+  final double size;
+  final Color color;
+
+  const _BlurCircle({required this.size, required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return ImageFiltered(
+      imageFilter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+    );
   }
 }

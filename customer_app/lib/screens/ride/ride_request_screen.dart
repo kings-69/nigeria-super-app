@@ -146,7 +146,8 @@ class _RideRequestScreenState extends State<RideRequestScreen>
                 child: Center(
                   child: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 250),
-                    child: _driverFound ? _buildDriverFound() : _buildSearching(),
+                    child:
+                        _driverFound ? _buildDriverFound() : _buildSearching(),
                   ),
                 ),
               ),
@@ -227,7 +228,8 @@ class _RideRequestScreenState extends State<RideRequestScreen>
   }
 
   Widget _buildDriverFound() {
-    final driverName = _currentRide?.driverId == null ? 'Your driver' : 'Driver assigned';
+    final driverName =
+        _currentRide?.driverId == null ? 'Your driver' : 'Driver assigned';
     return Column(
       key: const ValueKey('found'),
       mainAxisSize: MainAxisSize.min,

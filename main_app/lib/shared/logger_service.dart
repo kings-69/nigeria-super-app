@@ -11,7 +11,8 @@ class LoggerService {
     String? errorMessage,
     StackTrace? stackTrace,
   }) async {
-    final uid = userId ?? FirebaseAuth.instance.currentUser?.uid ?? 'unauthenticated';
+    final uid =
+        userId ?? FirebaseAuth.instance.currentUser?.uid ?? 'unauthenticated';
     // SECURITY: Only log screen/action in debug builds — never log errorMessage to console.
     assert(() {
       debugPrint('[${level.toUpperCase()}] $screen → $action');
@@ -27,7 +28,10 @@ class LoggerService {
         'platform': kIsWeb ? 'web' : 'mobile',
         'timestamp': FieldValue.serverTimestamp(),
         if (errorMessage != null) 'errorMessage': errorMessage,
-        if (stackTrace != null) 'stackTrace': stackTrace.toString().substring(0, stackTrace.toString().length.clamp(0, 500)),
+        if (stackTrace != null)
+          'stackTrace': stackTrace
+              .toString()
+              .substring(0, stackTrace.toString().length.clamp(0, 500)),
       });
     } catch (_) {}
   }
@@ -37,6 +41,11 @@ class LoggerService {
 
   static Future<void> error(String screen, String action,
           {String? userId, String? errorMessage, StackTrace? stackTrace}) =>
-      log(level: 'error', screen: screen, action: action,
-          userId: userId, errorMessage: errorMessage, stackTrace: stackTrace);
+      log(
+          level: 'error',
+          screen: screen,
+          action: action,
+          userId: userId,
+          errorMessage: errorMessage,
+          stackTrace: stackTrace);
 }

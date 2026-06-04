@@ -90,7 +90,8 @@ class _TripsScreenState extends State<TripsScreen> {
                               physics: const BouncingScrollPhysics(),
                               padding: const EdgeInsets.only(bottom: 24),
                               itemCount: _rides!.length,
-                              itemBuilder: (_, i) => _RideCard(ride: _rides![i]),
+                              itemBuilder: (_, i) =>
+                                  _RideCard(ride: _rides![i]),
                             ),
                           ),
               ),
@@ -186,8 +187,7 @@ class _RideCard extends StatelessWidget {
           Row(
             children: [
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: statusColor.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(50),

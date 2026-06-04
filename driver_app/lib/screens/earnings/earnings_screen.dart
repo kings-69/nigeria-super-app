@@ -1,40 +1,34 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:shared/shared.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:shared/shared.dart' hide AppTheme;
 import '../../services/driver_ride_service.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/glass_card.dart';
 
 class EarningsScreen extends StatefulWidget {
   const EarningsScreen({super.key});
+
   @override
   State<EarningsScreen> createState() => _EarningsScreenState();
 }
 
-class _EarningsScreenState extends State<EarningsScreen>
-    with SingleTickerProviderStateMixin {
+class _EarningsScreenState extends State<EarningsScreen> {
   static const _minWithdrawal = 1000.0;
-
-  late final TabController _tabs;
   final _rideService = DriverRideService();
   List<RideModel> _rides = [];
   double _walletBalance = 0;
   double _cashEarnings = 0;
   double _cardEarnings = 0;
   bool _loading = true;
+  int _selectedTab = 0;
 
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 3, vsync: this);
     _load();
-  }
-
-  @override
-  void dispose() {
-    _tabs.dispose();
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -60,8 +54,6 @@ class _EarningsScreenState extends State<EarningsScreen>
         _loading = false;
       });
     } catch (e, s) {
-      // ignore: avoid_print
-      print('EarningsScreen load_earnings_failed: $e');
       await LoggerService.error('EarningsScreen', 'load_earnings_failed',
           userId: uid, errorMessage: e.toString(), stackTrace: s);
       if (!mounted) return;
@@ -77,144 +69,85 @@ class _EarningsScreenState extends State<EarningsScreen>
 
   static double _amount(dynamic value) => value is num ? value.toDouble() : 0;
 
-  double _earningsFor(DateTime from) {
-    final cut = 1 - AppConstants.commissionPercent;
-    return _rides
-        .where((ride) => ride.createdAt.isAfter(from))
-        .fold(0, (total, ride) => total + ride.fare * cut);
+  List<RideModel> get _tabRides {
+    final now = DateTime.now();
+    final from = switch (_selectedTab) {
+      0 => DateTime(now.year, now.month, now.day),
+      1 => now.subtract(const Duration(days: 7)),
+      _ => DateTime(now.year, now.month, 1),
+    };
+    return _rides.where((ride) => ride.createdAt.isAfter(from)).toList();
   }
 
-  List<BarChartGroupData> _buildBars(int days) {
-    final cut = 1 - AppConstants.commissionPercent;
-    final now = DateTime.now();
-    return List.generate(days, (index) {
-      final day = now.subtract(Duration(days: days - 1 - index));
-      final total = _rides
-          .where((ride) =>
-              ride.createdAt.year == day.year &&
-              ride.createdAt.month == day.month &&
-              ride.createdAt.day == day.day)
-          .fold(0.0, (total, ride) => total + ride.fare * cut);
-      return BarChartGroupData(x: index, barRods: [
-        BarChartRodData(
-          toY: total,
-          color: AppTheme.primary,
-          width: days <= 7 ? 16 : 8,
-          borderRadius: BorderRadius.circular(4),
-        ),
-      ]);
-    });
-  }
+  double get _gross => _tabRides.fold(0.0, (total, ride) => total + ride.fare);
+  double get _commission => _gross * AppConstants.commissionPercent;
+  double get _net => _gross - _commission;
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final now = DateTime.now();
-    final avgFare = _rides.isEmpty
-        ? 0.0
-        : _rides.fold(0.0, (total, ride) => total + ride.fare) / _rides.length;
+    final glass = Theme.of(context).extension<GlassTheme>()!;
+    final text = Theme.of(context).colorScheme.onSurface;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Earnings'),
-        automaticallyImplyLeading: false,
-      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
+            constraints: const BoxConstraints(maxWidth: 620),
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
                 : RefreshIndicator(
-                    color: AppTheme.primary,
+                    color: AppTheme.green,
                     onRefresh: _load,
                     child: SingleChildScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.only(bottom: 24),
                       child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _WalletCard(
-                            balance: _walletBalance,
-                            cashEarnings: _cashEarnings,
-                            cardEarnings: _cardEarnings,
-                            canWithdraw: _walletBalance >= _minWithdrawal,
-                            onWithdraw: () => context.push('/wallet'),
-                          ),
-                          const SizedBox(height: 20),
-                          Container(
-                            decoration: BoxDecoration(
-                              color: cs.card,
-                              borderRadius: BorderRadius.circular(10),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('Earnings',
+                                        style: GoogleFonts.plusJakartaSans(
+                                            color: text,
+                                            fontSize: 28,
+                                            fontWeight: FontWeight.w800)),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                        'Track your wallet, trips, and payouts',
+                                        style: GoogleFonts.plusJakartaSans(
+                                            color: glass.textSecondary,
+                                            fontSize: 14)),
+                                  ]),
                             ),
-                            child: TabBar(
-                              controller: _tabs,
-                              indicatorColor: cs.primary,
-                              labelColor: cs.primary,
-                              unselectedLabelColor: cs.textSecondary,
-                              tabs: const [
-                                Tab(text: 'Daily'),
-                                Tab(text: 'Weekly'),
-                                Tab(text: 'Monthly'),
-                              ],
+                            _WalletHero(
+                                balance: _walletBalance,
+                                cash: _cashEarnings,
+                                card: _cardEarnings,
+                                canWithdraw: _walletBalance >= _minWithdrawal,
+                                onWithdraw: () => context.push('/wallet')),
+                            _TabPills(
+                                selected: _selectedTab,
+                                onChanged: (value) =>
+                                    setState(() => _selectedTab = value)),
+                            _SummaryCard(
+                                trips: _tabRides.length,
+                                gross: _gross,
+                                commission: _commission,
+                                net: _net),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(20, 18, 20, 12),
+                              child: Text('Recent Transactions',
+                                  style: GoogleFonts.plusJakartaSans(
+                                      color: text,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800)),
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                          Row(children: [
-                            Expanded(
-                              child: _EarningsCard(
-                                label: 'Today',
-                                amount: _earningsFor(
-                                    DateTime(now.year, now.month, now.day)),
-                                color: cs.primary,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _EarningsCard(
-                                label: 'This Week',
-                                amount: _earningsFor(
-                                    now.subtract(const Duration(days: 7))),
-                                color: cs.appAccent,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _EarningsCard(
-                                label: 'This Month',
-                                amount: _earningsFor(
-                                    DateTime(now.year, now.month, 1)),
-                                color: cs.appOrange,
-                              ),
-                            ),
+                            const _TransactionHistory(),
                           ]),
-                          const SizedBox(height: 8),
-                          _FareStats(
-                              avgFare: avgFare, totalTrips: _rides.length),
-                          SizedBox(
-                            height: 230,
-                            child: TabBarView(
-                              controller: _tabs,
-                              children: [
-                                _ChartView(
-                                    bars: _buildBars(7), label: 'Last 7 days'),
-                                _ChartView(
-                                    bars: _buildBars(14),
-                                    label: 'Last 14 days'),
-                                _ChartView(
-                                    bars: _buildBars(30),
-                                    label: 'Last 30 days'),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text('Recent Transactions',
-                              style: TextStyle(
-                                  fontSize: 16, fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 12),
-                          const _TransactionHistory(),
-                        ],
-                      ),
                     ),
                   ),
           ),
@@ -224,126 +157,185 @@ class _EarningsScreenState extends State<EarningsScreen>
   }
 }
 
-class _WalletCard extends StatelessWidget {
+class _WalletHero extends StatelessWidget {
   final double balance;
-  final double cashEarnings;
-  final double cardEarnings;
+  final double cash;
+  final double card;
   final bool canWithdraw;
   final VoidCallback onWithdraw;
 
-  const _WalletCard({
-    required this.balance,
-    required this.cashEarnings,
-    required this.cardEarnings,
-    required this.canWithdraw,
-    required this.onWithdraw,
-  });
-
-  @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [AppTheme.primary, Color(0xFF4B438F)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Row(children: [
-            Icon(Icons.account_balance_wallet_outlined,
-                color: Colors.white, size: 18),
-            SizedBox(width: 8),
-            Text('Wallet',
-                style: TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.w600)),
-          ]),
-          const SizedBox(height: 14),
-          Text('₦${balance.toStringAsFixed(2)}',
-              style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 32,
-                  fontWeight: FontWeight.bold)),
-          const SizedBox(height: 16),
-          Row(children: [
-            Expanded(
-                child:
-                    _WalletStat(label: 'Cash Earnings', amount: cashEarnings)),
-            const SizedBox(width: 12),
-            Expanded(
-                child:
-                    _WalletStat(label: 'Card Earnings', amount: cardEarnings)),
-          ]),
-          const SizedBox(height: 16),
-          Tooltip(
-            message: canWithdraw ? '' : 'Minimum ₦1,000',
-            child: SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: canWithdraw ? onWithdraw : null,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF3ECF8E),
-                  foregroundColor: Colors.black,
-                ),
-                icon: const Icon(Icons.account_balance_outlined, size: 18),
-                label: const Text('Withdraw'),
-              ),
-            ),
-          ),
-        ]),
-      );
-}
-
-class _WalletStat extends StatelessWidget {
-  final String label;
-  final double amount;
-  const _WalletStat({required this.label, required this.amount});
-
-  @override
-  Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label,
-              style: const TextStyle(color: Colors.white70, fontSize: 11)),
-          const SizedBox(height: 3),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text('₦${amount.toStringAsFixed(2)}',
-                style: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.w600)),
-          ),
-        ],
-      );
-}
-
-class _FareStats extends StatelessWidget {
-  final double avgFare;
-  final int totalTrips;
-  const _FareStats({required this.avgFare, required this.totalTrips});
+  const _WalletHero(
+      {required this.balance,
+      required this.cash,
+      required this.card,
+      required this.canWithdraw,
+      required this.onWithdraw});
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: cs.card,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: cs.border, width: 0.5),
-      ),
-      child: Row(children: [
-        Expanded(
-          child: Text('Avg fare: ₦${avgFare.toStringAsFixed(0)}',
-              style: TextStyle(color: cs.textSecondary, fontSize: 12)),
-        ),
-        Text('$totalTrips total trips',
-            style: TextStyle(color: cs.textSecondary, fontSize: 12)),
+    final glass = Theme.of(context).extension<GlassTheme>()!;
+    final green = Theme.of(context).colorScheme.primary;
+    return GlassCard(
+      margin: const EdgeInsets.all(20),
+      borderRadius: 24,
+      padding: const EdgeInsets.all(24),
+      child: Stack(children: [
+        Positioned(
+            top: -26,
+            right: -20,
+            child: Container(
+                width: 86,
+                height: 86,
+                decoration: BoxDecoration(
+                    color: green.withValues(alpha: 0.12),
+                    shape: BoxShape.circle))),
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Wallet Balance',
+              style: GoogleFonts.plusJakartaSans(
+                  color: glass.textSecondary, fontSize: 13)),
+          const SizedBox(height: 5),
+          Text('₦${balance.toStringAsFixed(2)}',
+              style: GoogleFonts.plusJakartaSans(
+                  color: green, fontSize: 40, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          Text(
+              'Cash ₦${cash.toStringAsFixed(0)} • Card ₦${card.toStringAsFixed(0)}',
+              style: GoogleFonts.plusJakartaSans(
+                  color: glass.textSecondary, fontSize: 12)),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(
+                child: ElevatedButton(
+                    onPressed: canWithdraw ? onWithdraw : null,
+                    style: ElevatedButton.styleFrom(
+                        backgroundColor: canWithdraw
+                            ? green
+                            : glass.textSecondary.withValues(alpha: 0.24),
+                        foregroundColor: Colors.black,
+                        shape: const StadiumBorder(),
+                        minimumSize: const Size.fromHeight(48)),
+                    child: Text(canWithdraw ? 'Withdraw' : 'Min ₦1,000',
+                        style: GoogleFonts.plusJakartaSans(
+                            fontWeight: FontWeight.w800)))),
+            const SizedBox(width: 10),
+            Expanded(
+                child: OutlinedButton(
+                    onPressed: () {},
+                    style: OutlinedButton.styleFrom(
+                        foregroundColor: green,
+                        side: BorderSide(color: green),
+                        shape: const StadiumBorder(),
+                        minimumSize: const Size.fromHeight(48)),
+                    child: Text('History',
+                        style: GoogleFonts.plusJakartaSans(
+                            fontWeight: FontWeight.w800)))),
+          ]),
+        ]),
       ]),
     );
   }
+}
+
+class _TabPills extends StatelessWidget {
+  final int selected;
+  final ValueChanged<int> onChanged;
+  const _TabPills({required this.selected, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = Theme.of(context).extension<GlassTheme>()!;
+    final green = Theme.of(context).colorScheme.primary;
+    const tabs = ['Daily', 'Weekly', 'Monthly'];
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+          children: List.generate(tabs.length, (index) {
+        final active = selected == index;
+        return Padding(
+          padding: const EdgeInsets.only(right: 10),
+          child: GestureDetector(
+            onTap: () => onChanged(index),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              decoration: BoxDecoration(
+                  color: active ? green : glass.glassColor,
+                  borderRadius: BorderRadius.circular(50),
+                  border: active ? null : Border.all(color: glass.glassBorder)),
+              child: Text(tabs[index],
+                  style: GoogleFonts.plusJakartaSans(
+                      color: active ? Colors.black : glass.textSecondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800)),
+            ),
+          ),
+        );
+      })),
+    );
+  }
+}
+
+class _SummaryCard extends StatelessWidget {
+  final int trips;
+  final double gross;
+  final double commission;
+  final double net;
+  const _SummaryCard(
+      {required this.trips,
+      required this.gross,
+      required this.commission,
+      required this.net});
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassCard(
+      margin: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      borderRadius: 20,
+      padding: const EdgeInsets.all(20),
+      child: Row(children: [
+        _SummaryStat(value: '$trips', label: 'Trips'),
+        const _DividerLine(),
+        _SummaryStat(value: '₦${gross.toStringAsFixed(0)}', label: 'Gross'),
+        const _DividerLine(),
+        _SummaryStat(
+            value: '₦${commission.toStringAsFixed(0)}', label: 'Commission'),
+        const _DividerLine(),
+        _SummaryStat(value: '₦${net.toStringAsFixed(0)}', label: 'Net'),
+      ]),
+    );
+  }
+}
+
+class _SummaryStat extends StatelessWidget {
+  final String value;
+  final String label;
+  const _SummaryStat({required this.value, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final glass = Theme.of(context).extension<GlassTheme>()!;
+    final text = Theme.of(context).colorScheme.onSurface;
+    return Expanded(
+        child: Column(children: [
+      FittedBox(
+          child: Text(value,
+              style: GoogleFonts.plusJakartaSans(
+                  color: text, fontSize: 18, fontWeight: FontWeight.w800))),
+      const SizedBox(height: 4),
+      Text(label,
+          style: GoogleFonts.plusJakartaSans(
+              color: glass.textSecondary, fontSize: 10)),
+    ]));
+  }
+}
+
+class _DividerLine extends StatelessWidget {
+  const _DividerLine();
+  @override
+  Widget build(BuildContext context) => Container(
+      width: 1,
+      height: 36,
+      color: Theme.of(context).extension<GlassTheme>()!.glassBorder);
 }
 
 class _TransactionHistory extends StatelessWidget {
@@ -361,20 +353,20 @@ class _TransactionHistory extends StatelessWidget {
           .orderBy('createdAt', descending: true)
           .snapshots(),
       builder: (context, snapshot) {
-        if (snapshot.hasError) return const _EmptyTransactions();
+        if (snapshot.hasError) {
+          return const _EmptyTransactions();
+        }
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
         final transactions = snapshot.data?.docs ?? [];
-        if (transactions.isEmpty) return const _EmptyTransactions();
-        return ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: transactions.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 8),
-          itemBuilder: (_, index) =>
-              _TransactionTile(data: transactions[index].data()),
-        );
+        if (transactions.isEmpty) {
+          return const _EmptyTransactions();
+        }
+        return Column(
+            children: transactions
+                .map((doc) => _TransactionTile(data: doc.data()))
+                .toList());
       },
     );
   }
@@ -393,49 +385,46 @@ class _TransactionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final glass = Theme.of(context).extension<GlassTheme>()!;
     final credit = data['type'] == 'credit';
-    final color = credit ? cs.appAccent : cs.appRed;
+    final color = credit ? AppTheme.green : AppTheme.danger;
     final date = _createdAt;
     final dateLabel =
         date == null ? '' : '${date.day}/${date.month}/${date.year}';
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: cs.card,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: cs.border, width: 0.5),
-      ),
+    final amount = _EarningsScreenState._amount(data['amount']);
+    return GlassCard(
+      margin: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+      borderRadius: 16,
+      padding: const EdgeInsets.all(14),
       child: Row(children: [
         Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.14),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(credit ? Icons.arrow_downward : Icons.arrow_upward,
-              color: color, size: 18),
-        ),
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+                color: color, borderRadius: BorderRadius.circular(12)),
+            child: Icon(
+                credit
+                    ? Icons.arrow_downward_rounded
+                    : Icons.arrow_upward_rounded,
+                color: Colors.white,
+                size: 20)),
         const SizedBox(width: 12),
         Expanded(
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(data['description'] as String? ?? 'Wallet transaction',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600)),
-            if (dateLabel.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(dateLabel,
-                  style: TextStyle(color: cs.textSecondary, fontSize: 11)),
-            ],
-          ]),
-        ),
-        const SizedBox(width: 8),
-        Text(
-            '${credit ? '+' : '-'}₦${_EarningsScreenState._amount(data['amount']).toStringAsFixed(2)}',
-            style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(data['description'] as String? ?? 'Wallet transaction',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.plusJakartaSans(
+                  fontSize: 14, fontWeight: FontWeight.w800)),
+          if (dateLabel.isNotEmpty)
+            Text(dateLabel,
+                style: GoogleFonts.plusJakartaSans(
+                    color: glass.textSecondary, fontSize: 11)),
+        ])),
+        Text('${credit ? '+' : '-'}₦${amount.toStringAsFixed(2)}',
+            style: GoogleFonts.plusJakartaSans(
+                color: color, fontSize: 16, fontWeight: FontWeight.w800)),
       ]),
     );
   }
@@ -445,89 +434,18 @@ class _EmptyTransactions extends StatelessWidget {
   const _EmptyTransactions();
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 28),
-        child: Center(
-          child: Column(children: [
-            Icon(Icons.account_balance_wallet_outlined,
-                color: Theme.of(context).colorScheme.textSecondary, size: 34),
-            const SizedBox(height: 8),
-            Text('No transactions yet',
-                style: TextStyle(
-                    color: Theme.of(context).colorScheme.textSecondary)),
-          ]),
-        ),
-      );
-}
-
-class _ChartView extends StatelessWidget {
-  final List<BarChartGroupData> bars;
-  final String label;
-  const _ChartView({required this.bars, required this.label});
-
-  @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final hasData = bars.any((bar) => bar.barRods.first.toY > 0);
+    final glass = Theme.of(context).extension<GlassTheme>()!;
     return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: TextStyle(color: cs.textSecondary, fontSize: 12)),
-        const SizedBox(height: 12),
-        Expanded(
-          child: hasData
-              ? BarChart(BarChartData(
-                  barGroups: bars,
-                  gridData: const FlGridData(show: false),
-                  borderData: FlBorderData(show: false),
-                  titlesData: const FlTitlesData(
-                    leftTitles:
-                        AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    topTitles:
-                        AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    rightTitles:
-                        AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                    bottomTitles:
-                        AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  ),
-                ))
-              : Center(
-                  child: Text('No trips yet',
-                      style: TextStyle(color: cs.textSecondary))),
-        ),
-      ]),
+      padding: const EdgeInsets.symmetric(vertical: 28),
+      child: Center(
+          child: Column(children: [
+        Icon(Icons.account_balance_wallet_outlined,
+            color: glass.textSecondary, size: 42),
+        const SizedBox(height: 8),
+        Text('No transactions yet',
+            style: GoogleFonts.plusJakartaSans(color: glass.textSecondary)),
+      ])),
     );
   }
-}
-
-class _EarningsCard extends StatelessWidget {
-  final String label;
-  final double amount;
-  final Color color;
-  const _EarningsCard(
-      {required this.label, required this.amount, required this.color});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: color.withValues(alpha: 0.3), width: 0.5),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label,
-              style: TextStyle(
-                  color: Theme.of(context).colorScheme.textSecondary,
-                  fontSize: 10)),
-          const SizedBox(height: 4),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text('₦${amount.toStringAsFixed(0)}',
-                style: TextStyle(
-                    color: color, fontSize: 15, fontWeight: FontWeight.bold)),
-          ),
-        ]),
-      );
 }

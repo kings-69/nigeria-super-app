@@ -80,11 +80,12 @@ final driverRouter = GoRouter(
     }
     final verificationStatus =
         data['verification_status'] as String? ?? 'pending';
+    final accountStatus = data['account_status'] as String? ?? 'pending';
     final hasDocuments = _hasRequiredDocuments(data);
 
     if (!hasDocuments) return loc == '/upload-docs' ? null : '/upload-docs';
 
-    if (verificationStatus != 'approved') {
+    if (verificationStatus != 'approved' || accountStatus != 'active') {
       return loc == '/pending' ? null : '/pending';
     }
 

@@ -43,7 +43,19 @@ class _LocationSearchScreenState extends State<LocationSearchScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back, color: Colors.white)), Expanded(child: Text(widget.title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold))), const SizedBox(width: 48)]),
+            Row(children: [
+              IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.arrow_back, color: Colors.white)),
+              Expanded(
+                  child: Text(widget.title,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold))),
+              const SizedBox(width: 48)
+            ]),
             const SizedBox(height: 20),
             if (AppKeys.googleMapsApiKey.isEmpty)
               // No API key — show plain text field as fallback

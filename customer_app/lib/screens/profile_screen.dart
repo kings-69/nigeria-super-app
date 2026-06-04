@@ -390,27 +390,30 @@ class _MenuTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      minLeadingWidth: 34,
-      onTap: onTap,
-      leading: Icon(icon, color: iconColor, size: 22),
-      title: Text(
-        title,
-        style: TextStyle(
-          color: titleColor,
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
+    return Material(
+      color: Colors.transparent,
+      child: ListTile(
+        contentPadding: EdgeInsets.zero,
+        minLeadingWidth: 34,
+        onTap: onTap,
+        leading: Icon(icon, color: iconColor, size: 22),
+        title: Text(
+          title,
+          style: TextStyle(
+            color: titleColor,
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
         ),
+        subtitle: subtitle == null
+            ? null
+            : Text(
+                subtitle!,
+                style: const TextStyle(color: _textSecondary, fontSize: 12),
+              ),
+        trailing: const Icon(Icons.chevron_right_rounded,
+            color: _textSecondary, size: 22),
       ),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle!,
-              style: const TextStyle(color: _textSecondary, fontSize: 12),
-            ),
-      trailing: const Icon(Icons.chevron_right_rounded,
-          color: _textSecondary, size: 22),
     );
   }
 }

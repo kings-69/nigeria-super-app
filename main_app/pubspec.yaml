@@ -35,6 +35,9 @@ dependencies:
   cached_network_image: ^3.3.0
 
   # UI
+  google_fonts: ^6.2.1
+  provider: ^6.1.0
+  shared_preferences: ^2.3.0
   cupertino_icons: ^1.0.8
   url_launcher: ^6.3.0
 

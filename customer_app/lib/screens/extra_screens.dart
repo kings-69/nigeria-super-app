@@ -121,34 +121,37 @@ class NotificationsPanel extends StatelessWidget {
                         ? _timeAgo(
                             (ts as dynamic).toDate?.call() ?? DateTime.now())
                         : '';
-                    return ListTile(
-                      contentPadding: const EdgeInsets.symmetric(vertical: 4),
-                      leading: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color:
-                              primary.withValues(alpha: isRead ? 0.08 : 0.18),
-                          borderRadius: BorderRadius.circular(12),
+                    return Material(
+                      color: Colors.transparent,
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                        leading: Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color:
+                                primary.withValues(alpha: isRead ? 0.08 : 0.18),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(icon, color: primary, size: 20),
                         ),
-                        child: Icon(icon, color: primary, size: 20),
+                        title: Text(d['title'] ?? '',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight:
+                                  isRead ? FontWeight.normal : FontWeight.w600,
+                              color: Theme.of(context).colorScheme.onSurface,
+                            )),
+                        subtitle: Text(d['message'] ?? '',
+                            style: TextStyle(color: textSec, fontSize: 12)),
+                        trailing: Text(timeStr,
+                            style: TextStyle(color: textSec, fontSize: 11)),
+                        onTap: () {
+                          if (!isRead) {
+                            docs[i].reference.update({'is_read': true});
+                          }
+                        },
                       ),
-                      title: Text(d['title'] ?? '',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight:
-                                isRead ? FontWeight.normal : FontWeight.w600,
-                            color: Theme.of(context).colorScheme.onSurface,
-                          )),
-                      subtitle: Text(d['message'] ?? '',
-                          style: TextStyle(color: textSec, fontSize: 12)),
-                      trailing: Text(timeStr,
-                          style: TextStyle(color: textSec, fontSize: 11)),
-                      onTap: () {
-                        if (!isRead) {
-                          docs[i].reference.update({'is_read': true});
-                        }
-                      },
                     );
                   },
                 );
@@ -185,7 +188,12 @@ class _BusinessDeliveryScreen extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
+              Text(title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold)),
               const SizedBox(height: 28),
               Icon(Icons.business_center_outlined, size: 72, color: primary),
               const SizedBox(height: 24),

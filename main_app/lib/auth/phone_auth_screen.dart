@@ -34,7 +34,10 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
     _resendSeconds = 60;
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) { t.cancel(); return; }
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
       setState(() => _resendSeconds--);
       if (_resendSeconds <= 0) t.cancel();
     });
@@ -67,22 +70,31 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
           if (mounted) _onAuthSuccess();
         },
         verificationFailed: (e) {
-          LoggerService.error('PhoneAuth', 'otp_send_failed', errorMessage: e.message);
+          LoggerService.error('PhoneAuth', 'otp_send_failed',
+              errorMessage: e.message);
           if (mounted) {
             setState(() => _isLoading = false);
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message ?? 'Verification failed')));
+            ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(e.message ?? 'Verification failed')));
           }
         },
         codeSent: (verificationId, _) {
           _verificationId = verificationId;
-          if (mounted) setState(() { _isLoading = false; _otpSent = true; });
+          if (mounted) {
+            setState(() {
+              _isLoading = false;
+              _otpSent = true;
+            });
+          }
           _startResendTimer();
         },
-        codeAutoRetrievalTimeout: (verificationId) => _verificationId = verificationId,
+        codeAutoRetrievalTimeout: (verificationId) =>
+            _verificationId = verificationId,
         timeout: const Duration(seconds: 60),
       );
     } catch (e, s) {
-      await LoggerService.error('PhoneAuth', 'send_otp_failed', errorMessage: e.toString(), stackTrace: s);
+      await LoggerService.error('PhoneAuth', 'send_otp_failed',
+          errorMessage: e.toString(), stackTrace: s);
       if (mounted) setState(() => _isLoading = false);
     }
   }
@@ -92,17 +104,21 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
     setState(() => _isLoading = true);
     try {
       final credential = PhoneAuthProvider.credential(
-        verificationId: _verificationId!, smsCode: _otpCtrl.text.trim(),
+        verificationId: _verificationId!,
+        smsCode: _otpCtrl.text.trim(),
       );
-      final result = await FirebaseAuth.instance.signInWithCredential(credential);
+      final result =
+          await FirebaseAuth.instance.signInWithCredential(credential);
       if (!mounted) return;
       await LoggerService.info('PhoneAuth', 'login', userId: result.user?.uid);
       _onAuthSuccess();
     } catch (e, s) {
-      await LoggerService.error('PhoneAuth', 'verify_otp_failed', errorMessage: e.toString(), stackTrace: s);
+      await LoggerService.error('PhoneAuth', 'verify_otp_failed',
+          errorMessage: e.toString(), stackTrace: s);
       if (mounted) {
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invalid OTP. Try again.')));
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Invalid OTP. Try again.')));
       }
     }
   }
@@ -111,7 +127,8 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
     if (widget.mode == 'login') {
       context.go('/role-home');
     } else {
-      context.go('/profile-setup?role=${widget.role}&phone=${Uri.encodeComponent('+234${_phoneCtrl.text.trim()}')}');
+      context.go(
+          '/profile-setup?role=${widget.role}&phone=${Uri.encodeComponent('+234${_phoneCtrl.text.trim()}')}');
     }
   }
 
@@ -119,7 +136,9 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(backgroundColor: AppColors.background, title: const Text('Phone Verification')),
+      appBar: AppBar(
+          backgroundColor: AppColors.background,
+          title: const Text('Phone Verification')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -130,12 +149,17 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(_otpSent ? 'Enter the OTP' : 'Enter your phone number',
-                      style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)),
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
-                  Text(_otpSent
-                      ? 'We sent a 6-digit code to +234 ${_phoneCtrl.text.trim()}'
-                      : 'We\'ll send you a verification code',
-                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 14)),
+                  Text(
+                      _otpSent
+                          ? 'We sent a 6-digit code to +234 ${_phoneCtrl.text.trim()}'
+                          : 'We\'ll send you a verification code',
+                      style: const TextStyle(
+                          color: AppColors.textSecondary, fontSize: 14)),
                   const SizedBox(height: 32),
                   if (!_otpSent) ...[
                     TextFormField(
@@ -152,7 +176,11 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
                     ElevatedButton(
                       onPressed: _isLoading ? null : _sendOTP,
                       child: _isLoading
-                          ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white))
                           : const Text('Send OTP'),
                     ),
                   ] else ...[
@@ -161,30 +189,42 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
                       keyboardType: TextInputType.number,
                       maxLength: 6,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white, fontSize: 24, letterSpacing: 8),
-                      decoration: const InputDecoration(labelText: 'Enter OTP', counterText: ''),
+                      style: const TextStyle(
+                          color: Colors.white, fontSize: 24, letterSpacing: 8),
+                      decoration: const InputDecoration(
+                          labelText: 'Enter OTP', counterText: ''),
                       onFieldSubmitted: (_) => _verifyOTP(),
                     ),
                     const SizedBox(height: 24),
                     ElevatedButton(
                       onPressed: _isLoading ? null : _verifyOTP,
                       child: _isLoading
-                          ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: Colors.white))
                           : const Text('Verify OTP'),
                     ),
                     const SizedBox(height: 16),
                     Center(
                       child: _resendSeconds > 0
                           ? Text('Resend OTP in ${_resendSeconds}s',
-                              style: const TextStyle(color: AppColors.textSecondary, fontSize: 13))
+                              style: const TextStyle(
+                                  color: AppColors.textSecondary, fontSize: 13))
                           : TextButton(
                               onPressed: _sendOTP,
-                              child: const Text('Resend OTP', style: TextStyle(color: AppColors.primary)),
+                              child: const Text('Resend OTP',
+                                  style: TextStyle(color: AppColors.primary)),
                             ),
                     ),
                     TextButton(
-                      onPressed: () => setState(() { _otpSent = false; _otpCtrl.clear(); }),
-                      child: const Text('Change phone number', style: TextStyle(color: AppColors.textSecondary)),
+                      onPressed: () => setState(() {
+                        _otpSent = false;
+                        _otpCtrl.clear();
+                      }),
+                      child: const Text('Change phone number',
+                          style: TextStyle(color: AppColors.textSecondary)),
                     ),
                   ],
                 ],

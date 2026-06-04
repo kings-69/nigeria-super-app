@@ -83,9 +83,14 @@ class _CollectDetailsScreenState extends State<CollectDetailsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Complete Signup', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
+                const Text('Complete Signup',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
-                const Text('Add your account details', style: TextStyle(color: Color(0xFFAAAAAA), fontSize: 14)),
+                const Text('Add your account details',
+                    style: TextStyle(color: Color(0xFFAAAAAA), fontSize: 14)),
                 const SizedBox(height: 28),
                 TextFormField(
                   controller: _nameCtrl,

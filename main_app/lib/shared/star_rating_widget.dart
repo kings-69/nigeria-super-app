@@ -35,10 +35,12 @@ class _StarRatingWidgetState extends State<StarRatingWidget> {
       children: List.generate(5, (i) {
         final filled = i < _rating;
         return GestureDetector(
-          onTap: widget.readOnly ? null : () {
-            setState(() => _rating = i + 1);
-            widget.onRatingChanged?.call(i + 1);
-          },
+          onTap: widget.readOnly
+              ? null
+              : () {
+                  setState(() => _rating = i + 1);
+                  widget.onRatingChanged?.call(i + 1);
+                },
           child: Icon(
             filled ? Icons.star_rounded : Icons.star_outline_rounded,
             color: filled ? AppColors.orange : AppColors.border,
@@ -64,7 +66,10 @@ class StarDisplay extends StatelessWidget {
         Icon(Icons.star_rounded, color: AppColors.orange, size: size),
         const SizedBox(width: 3),
         Text(rating.toStringAsFixed(1),
-            style: TextStyle(color: Colors.white, fontSize: size * 0.8, fontWeight: FontWeight.w600)),
+            style: TextStyle(
+                color: Colors.white,
+                fontSize: size * 0.8,
+                fontWeight: FontWeight.w600)),
       ],
     );
   }
