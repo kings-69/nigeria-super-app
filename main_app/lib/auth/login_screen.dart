@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../shared/app_colors.dart';
 import '../shared/logger_service.dart';
+import '../widgets/app_back_button.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -32,11 +33,13 @@ class _LoginScreenState extends State<LoginScreen> {
           await FirebaseAuth.instance.signInWithCredential(credential);
       if (!mounted) return;
       await LoggerService.info('Login', 'google_login',
-          userId: result.user?.uid);
+          userId: result.user?.uid,
+          appName: 'main');
       await _routeByRole(result.user!.uid);
     } catch (e, s) {
       await LoggerService.error('Login', 'google_login_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'main');
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -84,7 +87,8 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } catch (e, s) {
       await LoggerService.error('Login', 'route_by_role_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'main');
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -97,7 +101,9 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(backgroundColor: AppColors.background),
+      appBar: AppBar(
+          backgroundColor: AppColors.background,
+          leading: const AppBackButton(fallbackRoute: '/category')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(

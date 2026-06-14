@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:shared/shared.dart';
 import '../theme/admin_theme.dart';
 
 class PromoCodesScreen extends StatefulWidget {
@@ -41,7 +42,9 @@ class _PromoCodesScreenState extends State<PromoCodesScreen> {
         _discountCtrl.clear();
         _maxUsesCtrl.clear();
       }
-    } catch (e) {
+    } catch (e, s) {
+      await LoggerService.error('PromoCodes', 'create_failed',
+          errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Something went wrong. Please try again.')));
@@ -55,7 +58,9 @@ class _PromoCodesScreenState extends State<PromoCodesScreen> {
           .collection('promo_codes')
           .doc(docId)
           .update({'is_active': !current});
-    } catch (e) {
+    } catch (e, s) {
+      await LoggerService.error('PromoCodes', 'toggle_failed',
+          errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Something went wrong. Please try again.')));

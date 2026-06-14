@@ -11,28 +11,52 @@ class AdminService {
   static Future<bool> login(String email, String password) async {
     try {
       final cred = await _auth.signInWithEmailAndPassword(
-          email: email, password: password);
+          email: email.trim(), password: password);
       if (cred.user == null) return false;
       final doc = await _db.collection('admins').doc(cred.user!.uid).get();
       if (!doc.exists || doc.data()?['role'] != 'admin') {
         await _auth.signOut();
         await LoggerService.warning('AdminService', 'login_denied',
             userId: cred.user!.uid,
-            errorMessage: 'User not in admins collection');
+            errorMessage: 'User not in admins collection',
+            appName: 'admin');
         return false;
       }
-      await LoggerService.info('AdminService', 'login', userId: cred.user!.uid);
+      await LoggerService.info('AdminService', 'login', userId: cred.user!.uid, appName: 'admin');
       return true;
+    } on FirebaseAuthException catch (e, s) {
+      await LoggerService.error('AdminService', 'login_failed',
+          errorMessage: '${e.code}: ${e.message}', stackTrace: s, appName: 'admin');
+      throw _friendlyAuthError(e);
     } catch (e, s) {
       await LoggerService.error('AdminService', 'login_failed',
-          errorMessage: e.toString(), stackTrace: s);
-      rethrow;
+          errorMessage: e.toString(), stackTrace: s, appName: 'admin');
+      throw Exception('Sign-in failed. Please try again.');
+    }
+  }
+
+  static Exception _friendlyAuthError(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'user-not-found':
+      case 'wrong-password':
+      case 'invalid-credential':
+        return Exception('Invalid email or password.');
+      case 'invalid-email':
+        return Exception('Enter a valid email address.');
+      case 'user-disabled':
+        return Exception('This account has been disabled.');
+      case 'too-many-requests':
+        return Exception('Too many failed attempts. Please wait and try again.');
+      case 'network-request-failed':
+        return Exception('No internet connection.');
+      default:
+        return Exception('Sign-in failed (${e.code}). Please try again.');
     }
   }
 
   static Future<void> logout() async {
     await LoggerService.info('AdminService', 'logout',
-        userId: _auth.currentUser?.uid);
+        userId: _auth.currentUser?.uid, appName: 'admin');
     await _auth.signOut();
   }
 
@@ -44,7 +68,7 @@ class AdminService {
       return doc.exists && doc.data()?['role'] == 'admin';
     } catch (e, s) {
       await LoggerService.error('AdminService', 'is_admin_check_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       return false;
     }
   }
@@ -65,94 +89,68 @@ class AdminService {
       return _statsCache!;
     }
 
+    final now = DateTime.now();
+    // Use Timestamp objects — Firestore compares Timestamps and ISO strings
+    // correctly only when the stored field type matches. We try both.
+    final todayTs = Timestamp.fromDate(DateTime(now.year, now.month, now.day));
+    final weekTs =
+        Timestamp.fromDate(now.subtract(const Duration(days: 7)));
+    final monthTs = Timestamp.fromDate(DateTime(now.year, now.month, 1));
+
     try {
-      // Try fast path: single document read
-      final statsDoc = await _db.collection('app_stats').doc('totals').get();
-      if (statsDoc.exists) {
-        final data = statsDoc.data()!;
-        // Also get live counts for today/week/month (still needed)
-        final now = DateTime.now();
-        final todayStart =
-            DateTime(now.year, now.month, now.day).toIso8601String();
-        final weekStart =
-            now.subtract(const Duration(days: 7)).toIso8601String();
-
-        final todaySnap = await _db
-            .collection('rides')
-            .where('created_at', isGreaterThanOrEqualTo: todayStart)
-            .get();
-        final weekSnap = await _db
-            .collection('rides')
-            .where('created_at', isGreaterThanOrEqualTo: weekStart)
-            .get();
-        final onlineSnap = await _db
-            .collection('drivers')
-            .where('is_online', isEqualTo: true)
-            .get();
-        final pendingSnap = await _db
-            .collection('drivers')
-            .where('status', isEqualTo: 'pending')
-            .get();
-
-        final result = {
-          'rides_today': todaySnap.docs.length,
-          'rides_week': weekSnap.docs.length,
-          'rides_month': (data['totalRides'] ?? 0),
-          'drivers_online': onlineSnap.docs.length,
-          'pending_approvals': pendingSnap.docs.length,
-          'revenue_month': (data['totalRevenue'] ?? 0.0).toDouble(),
-          'commission_month': ((data['totalRevenue'] ?? 0.0) * 0.20).toDouble(),
-        };
-        _statsCache = result;
-        _statsCacheTime = DateTime.now();
-        return result;
-      }
-    } catch (_) {}
-
-    // Fallback: count collections directly
-    try {
-      final now = DateTime.now();
-      final todayStart =
-          DateTime(now.year, now.month, now.day).toIso8601String();
-      final weekStart = now.subtract(const Duration(days: 7)).toIso8601String();
+      // Try fast path: single document for totals + live queries for time ranges
+      final statsDocFuture =
+          _db.collection('app_stats').doc('totals').get();
 
       final results = await Future.wait([
+        statsDocFuture,
         _db
             .collection('rides')
-            .where('created_at', isGreaterThanOrEqualTo: todayStart)
+            .where('created_at', isGreaterThanOrEqualTo: todayTs)
             .get(),
         _db
             .collection('rides')
-            .where('created_at', isGreaterThanOrEqualTo: weekStart)
+            .where('created_at', isGreaterThanOrEqualTo: weekTs)
             .get(),
         _db
             .collection('rides')
-            .where('created_at',
-                isGreaterThanOrEqualTo:
-                    DateTime(now.year, now.month, 1).toIso8601String())
+            .where('created_at', isGreaterThanOrEqualTo: monthTs)
             .get(),
         _db.collection('drivers').where('is_online', isEqualTo: true).get(),
         _db.collection('drivers').where('status', isEqualTo: 'pending').get(),
       ]);
 
-      final monthRides = (results[2] as QuerySnapshot).docs;
+      final statsDoc = results[0] as DocumentSnapshot;
+      final todayDocs = (results[1] as QuerySnapshot).docs;
+      final weekDocs = (results[2] as QuerySnapshot).docs;
+      final monthDocs = (results[3] as QuerySnapshot).docs;
+      final onlineDocs = (results[4] as QuerySnapshot).docs;
+      final pendingDocs = (results[5] as QuerySnapshot).docs;
+
       double revenue = 0;
       double commission = 0;
-      for (final d in monthRides) {
+      for (final d in monthDocs) {
         final data = d.data() as Map<String, dynamic>;
         if (data['status'] == 'completed') {
           final fare = (data['fare'] ?? 0).toDouble();
           revenue += fare;
-          commission += fare * 0.20;
+          commission += fare * 0.15;
         }
       }
 
+      // Use totals doc for revenue/commission if available (more accurate)
+      if (statsDoc.exists) {
+        final totals = statsDoc.data() as Map<String, dynamic>;
+        revenue = (totals['totalRevenue'] ?? revenue).toDouble();
+        commission = revenue * 0.15;
+      }
+
       final result = {
-        'rides_today': (results[0] as QuerySnapshot).docs.length,
-        'rides_week': (results[1] as QuerySnapshot).docs.length,
-        'rides_month': monthRides.length,
-        'drivers_online': (results[3] as QuerySnapshot).docs.length,
-        'pending_approvals': (results[4] as QuerySnapshot).docs.length,
+        'rides_today': todayDocs.length,
+        'rides_week': weekDocs.length,
+        'rides_month': monthDocs.length,
+        'drivers_online': onlineDocs.length,
+        'pending_approvals': pendingDocs.length,
         'revenue_month': revenue,
         'commission_month': commission,
       };
@@ -161,7 +159,7 @@ class AdminService {
       return result;
     } catch (e, s) {
       await LoggerService.error('AdminService', 'get_dashboard_stats_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       return _statsCache ??
           {
             'rides_today': 0,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:go_router/go_router.dart';
 
 // ─── NOTIFICATIONS PANEL ──────────────────────────────────────
 class NotificationsPanel extends StatelessWidget {
@@ -182,48 +183,71 @@ class _BusinessDeliveryScreen extends StatelessWidget {
     final bg = Theme.of(context).scaffoldBackgroundColor;
     return Scaffold(
       backgroundColor: bg,
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(title,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold)),
-              const SizedBox(height: 28),
-              Icon(Icons.business_center_outlined, size: 72, color: primary),
-              const SizedBox(height: 24),
-              Text('Business Delivery',
-                  style: Theme.of(context)
-                      .textTheme
-                      .headlineSmall
-                      ?.copyWith(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 12),
-              Text(
-                'Available for registered business accounts only.\nIndividual customers cannot place delivery orders.',
-                textAlign: TextAlign.center,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(height: 1.6),
+      body: Stack(
+        children: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(title,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 28),
+                  Icon(Icons.business_center_outlined, size: 72, color: primary),
+                  const SizedBox(height: 24),
+                  Text('Business Delivery',
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Available for registered business accounts only.\nIndividual customers cannot place delivery orders.',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(height: 1.6),
+                  ),
+                  const SizedBox(height: 32),
+                  ElevatedButton.icon(
+                    onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text(
+                              'Business registration coming soon. Stay tuned!')),
+                    ),
+                    icon: const Icon(Icons.store_outlined),
+                    label: const Text('Register Your Business'),
+                  ),
+                ],
               ),
-              const SizedBox(height: 32),
-              ElevatedButton.icon(
-                onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text(
-                          'Business registration coming soon. Stay tuned!')),
-                ),
-                icon: const Icon(Icons.store_outlined),
-                label: const Text('Register Your Business'),
-              ),
-            ],
+            ),
           ),
-        ),
+          Positioned(
+            top: 48,
+            left: 16,
+            child: SafeArea(
+              child: CircleAvatar(
+                backgroundColor: Colors.white12,
+                child: IconButton(
+                  icon: const Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                  onPressed: () => Navigator.canPop(context)
+                      ? Navigator.pop(context)
+                      : context.go('/home'),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

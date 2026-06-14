@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/glass_card.dart';
 
 class BankAccountScreen extends StatefulWidget {
@@ -71,10 +72,7 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
             SizedBox(
                 height: 56,
                 child: Row(children: [
-                  IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: Icon(Icons.arrow_back_ios_new,
-                          size: 20, color: text)),
+                  const AppBackButton(),
                   Expanded(
                       child: Text('Bank Account',
                           textAlign: TextAlign.center,

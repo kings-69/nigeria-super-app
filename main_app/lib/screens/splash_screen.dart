@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_theme.dart';
+import '../widgets/skeletons.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -15,6 +16,7 @@ class _SplashScreenState extends State<SplashScreen>
   late final AnimationController _controller;
   late final Animation<double> _opacity;
   late final Animation<double> _scale;
+  bool _showSkeleton = true;
   @override
   void initState() {
     super.initState();
@@ -26,6 +28,9 @@ class _SplashScreenState extends State<SplashScreen>
         .animate(CurvedAnimation(parent: _controller, curve: Curves.easeOut));
     _scale = Tween<double>(begin: 0.6, end: 1).animate(curve);
     _controller.forward();
+    Future.delayed(const Duration(milliseconds: 150), () {
+      if (mounted) setState(() => _showSkeleton = false);
+    });
     Future.delayed(const Duration(milliseconds: 2500), _routeNext);
   }
 
@@ -61,36 +66,38 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: Colors.black,
-        body: Center(
-          child: FadeTransition(
-            opacity: _opacity,
-            child: ScaleTransition(
-              scale: _scale,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Container(
-                    width: 80,
-                    height: 80,
-                    decoration: BoxDecoration(
-                        color: AppTheme.amber,
-                        borderRadius: BorderRadius.circular(20)),
-                    child: const Icon(Icons.directions_car_rounded,
-                        color: Colors.white, size: 40)),
-                const SizedBox(height: 16),
-                Text('RideApp',
-                    style: GoogleFonts.plusJakartaSans(
-                        color: Colors.white,
-                        fontSize: 32,
-                        fontWeight: FontWeight.w800)),
-                const SizedBox(height: 4),
-                Text("Abuja's Ride Platform",
-                    style: GoogleFonts.plusJakartaSans(
-                        color: Colors.white.withValues(alpha: 0.55),
-                        fontSize: 14)),
-              ]),
+  Widget build(BuildContext context) => _showSkeleton
+      ? const SplashSkeleton()
+      : Scaffold(
+          backgroundColor: Colors.black,
+          body: Center(
+            child: FadeTransition(
+              opacity: _opacity,
+              child: ScaleTransition(
+                scale: _scale,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                      width: 80,
+                      height: 80,
+                      decoration: BoxDecoration(
+                          color: AppTheme.amber,
+                          borderRadius: BorderRadius.circular(20)),
+                      child: const Icon(Icons.directions_car_rounded,
+                          color: Colors.white, size: 40)),
+                  const SizedBox(height: 16),
+                  Text('RideApp',
+                      style: GoogleFonts.plusJakartaSans(
+                          color: Colors.white,
+                          fontSize: 32,
+                          fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 4),
+                  Text("Abuja's Ride Platform",
+                      style: GoogleFonts.plusJakartaSans(
+                          color: Colors.white.withValues(alpha: 0.55),
+                          fontSize: 14)),
+                ]),
+              ),
             ),
           ),
-        ),
-      );
+        );
 }

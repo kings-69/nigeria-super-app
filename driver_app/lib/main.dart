@@ -9,11 +9,17 @@ import 'services/driver_notification_service.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_provider.dart';
 import 'utils/driver_router.dart';
+import 'widgets/app_back_navigation_scope.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   GestureBinding.instance.resamplingEnabled = false;
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  if (Firebase.apps.isEmpty) {
+    await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform);
+  } else {
+    Firebase.app();
+  }
   FirebaseFirestore.instance.settings = const Settings(
     persistenceEnabled: true,
     cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
@@ -57,6 +63,9 @@ class DriverAppState extends State<DriverApp> {
           darkTheme: AppTheme.dark(),
           themeMode: themeProvider.themeMode,
           routerConfig: driverRouter,
+          builder: (context, child) => AppBackNavigationScope(
+            child: child ?? const SizedBox.shrink(),
+          ),
           scrollBehavior: const MaterialScrollBehavior().copyWith(
             dragDevices: {
               PointerDeviceKind.mouse,

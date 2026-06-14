@@ -30,6 +30,8 @@ dependencies:
   geolocator: ^13.0.0
   permission_handler: ^11.0.0
   google_places_flutter: ^2.0.9
+  flutter_dotenv: ^5.1.0
+  http: ^1.2.0
 
   # Payments
   webview_flutter: ^4.13.1
@@ -46,6 +48,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   url_launcher: ^6.3.0
   shared_preferences: ^2.3.0
+  shimmer: ^3.0.0
 
 dev_dependencies:
   flutter_test:
@@ -55,5 +58,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - .env
     - assets/images/
     - assets/icons/

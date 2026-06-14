@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_back_button.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared/shared.dart';
@@ -78,7 +79,8 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
       }
     } catch (e, s) {
       await LoggerService.error('BankAccount', 'load_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
     }
   }
 
@@ -128,7 +130,8 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
       }
     } catch (e, s) {
       await LoggerService.error('BankAccount', 'save_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       if (mounted) {
         setState(() => _saving = false);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -142,7 +145,8 @@ class _BankAccountScreenState extends State<BankAccountScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Bank Account')),
+      appBar: AppBar(
+          leading: const AppBackButton(), title: const Text('Bank Account')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(

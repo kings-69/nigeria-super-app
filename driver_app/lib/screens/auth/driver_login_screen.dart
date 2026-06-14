@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../widgets/app_back_button.dart';
 import '../../services/driver_auth_service.dart';
 import '../../services/driver_notification_service.dart';
 import '../../services/driver_social_auth_service.dart';
@@ -513,7 +514,9 @@ class _DriverLoginScreenState extends State<DriverLoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(height: 48),
+                    const SizedBox(height: 16),
+                    const AppBackButton(),
+                    const SizedBox(height: 16),
                     Row(children: [
                       Container(
                         width: 48,

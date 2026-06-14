@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../shared/app_colors.dart';
 import '../shared/logger_service.dart';
+import '../widgets/app_back_button.dart';
 
 class PhoneAuthScreen extends StatefulWidget {
   final String role;
@@ -71,7 +72,8 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
         },
         verificationFailed: (e) {
           LoggerService.error('PhoneAuth', 'otp_send_failed',
-              errorMessage: e.message);
+              errorMessage: e.message,
+              appName: 'main');
           if (mounted) {
             setState(() => _isLoading = false);
             ScaffoldMessenger.of(context).showSnackBar(
@@ -94,7 +96,8 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
       );
     } catch (e, s) {
       await LoggerService.error('PhoneAuth', 'send_otp_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'main');
       if (mounted) setState(() => _isLoading = false);
     }
   }
@@ -110,11 +113,13 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
       final result =
           await FirebaseAuth.instance.signInWithCredential(credential);
       if (!mounted) return;
-      await LoggerService.info('PhoneAuth', 'login', userId: result.user?.uid);
+      await LoggerService.info('PhoneAuth', 'login', userId: result.user?.uid,
+          appName: 'main');
       _onAuthSuccess();
     } catch (e, s) {
       await LoggerService.error('PhoneAuth', 'verify_otp_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'main');
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -138,6 +143,7 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
           backgroundColor: AppColors.background,
+          leading: const AppBackButton(fallbackRoute: '/category'),
           title: const Text('Phone Verification')),
       body: SafeArea(
         child: Center(

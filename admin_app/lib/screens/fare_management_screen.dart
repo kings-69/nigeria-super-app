@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:shared/shared.dart';
 import '../theme/admin_theme.dart';
 
 class FareManagementScreen extends StatefulWidget {
@@ -45,7 +46,9 @@ class _FareManagementScreenState extends State<FareManagementScreen> {
         _bikeCtrl.clear();
         _kekeCtrl.clear();
       }
-    } catch (e) {
+    } catch (e, s) {
+      await LoggerService.error('FareManagement', 'add_city_failed',
+          errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Something went wrong. Please try again.')));
@@ -59,7 +62,9 @@ class _FareManagementScreenState extends State<FareManagementScreen> {
           .collection('cities')
           .doc(docId)
           .update({field: value});
-    } catch (e) {
+    } catch (e, s) {
+      await LoggerService.error('FareManagement', 'update_fare_failed',
+          errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Something went wrong. Please try again.')));
@@ -73,7 +78,9 @@ class _FareManagementScreenState extends State<FareManagementScreen> {
           .collection('cities')
           .doc(docId)
           .update({'is_active': !current});
-    } catch (e) {
+    } catch (e, s) {
+      await LoggerService.error('FareManagement', 'toggle_active_failed',
+          errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Something went wrong. Please try again.')));

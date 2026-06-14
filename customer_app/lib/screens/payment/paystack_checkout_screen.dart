@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import '../../widgets/app_back_button.dart';
 
 /// Paystack inline checkout using public key only (no secret key in app).
 /// Uses Paystack's official inline JS — safe for client-side use.
@@ -89,8 +90,7 @@ class _PaystackCheckoutScreenState extends State<PaystackCheckoutScreen> {
               height: 56,
               child: Row(
                 children: [
-                  IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white),
+                  AppBackButton(
                     onPressed: () {
                       widget.onClosed();
                       Navigator.pop(context);

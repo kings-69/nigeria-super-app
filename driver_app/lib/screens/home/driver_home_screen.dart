@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/driver_ride_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/glass_card.dart';
+import '../../widgets/skeletons.dart';
 import '../earnings/earnings_screen.dart';
 import '../history/trip_history_screen.dart';
 import '../settings_screen.dart';
@@ -77,7 +78,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
     ]);
     if (_isOnline) {
       _startOnlineListeners(user.uid);
-      final incoming = await _rideService.getIncomingRides();
+      final incoming = await _rideService.getIncomingRides(vehicleType: _vehicleType);
       if (mounted) setState(() => _incoming = incoming);
     }
     if (mounted) setState(() => _connecting = false);
@@ -102,7 +103,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       });
     } catch (e, s) {
       await LoggerService.error('DriverHome', 'load_profile_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
     }
   }
 
@@ -127,7 +129,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       });
     } catch (e, s) {
       await LoggerService.error('DriverHome', 'load_earnings_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       if (mounted) {
         setState(() {
           _todayTrips = 0;
@@ -143,7 +146,8 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       if (mounted) setState(() => _recent = trips.take(3).toList());
     } catch (e, s) {
       await LoggerService.error('DriverHome', 'load_recent_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
     }
   }
 
@@ -154,7 +158,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
       _loadProfile(uid),
       _loadTodayEarnings(uid),
       _loadRecent(),
-      _rideService.getIncomingRides(),
+      _rideService.getIncomingRides(vehicleType: _vehicleType),
     ]);
     if (!mounted) return;
     setState(() => _incoming = results.last as List<RideModel>);
@@ -181,12 +185,17 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         });
       } catch (_) {}
     });
-    _ridesSub = _rideService.incomingRidesStream().listen((rides) {
+    _ridesSub = _rideService.incomingRidesStream(vehicleType: _vehicleType).listen((rides) {
       if (mounted) {
+        final hadNone = _incoming.isEmpty;
+        final newIds = rides.map((r) => r.id).toSet();
+        final oldIds = _incoming.map((r) => r.id).toSet();
+        final hasNew = rides.isNotEmpty && (hadNone || newIds.difference(oldIds).isNotEmpty);
         setState(() {
           _incoming = rides;
           _streamError = false;
         });
+        if (hasNew) _showRidePopup(rides.first);
       }
     }, onError: (_) {
       if (mounted) setState(() => _streamError = true);
@@ -209,7 +218,7 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
         await _rideService.setOnlineStatus(true, lat: lat, lng: lng);
         final uid = FirebaseAuth.instance.currentUser?.uid;
         if (uid != null) _startOnlineListeners(uid);
-        final incoming = await _rideService.getIncomingRides();
+        final incoming = await _rideService.getIncomingRides(vehicleType: _vehicleType);
         final prefs = await SharedPreferences.getInstance();
         await prefs.setBool('driver_is_online', true);
         if (mounted) {
@@ -242,8 +251,20 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   }
 
   Future<void> _acceptRide(RideModel ride) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
     try {
-      await _rideService.acceptRide(ride.id);
+      final db = FirebaseFirestore.instance;
+      final batch = db.batch();
+      batch.update(db.collection('rides').doc(ride.id), {
+        'status': RideStatus.accepted.name,
+        'driver_id': uid,
+        'accepted_at': DateTime.now().toIso8601String(),
+      });
+      batch.update(db.collection('drivers').doc(uid), {
+        'is_available': false,
+      });
+      await batch.commit();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -261,27 +282,77 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
                 passengerPhone: '+2348012345678')));
   }
 
+  void _declineRide(RideModel ride) {
+    // Just dismiss — ride stays 'requested' for other drivers
+    if (Navigator.canPop(context)) Navigator.pop(context);
+  }
+
+  void _showRidePopup(RideModel ride) {
+    if (!mounted) return;
+    showModalBottomSheet(
+      context: context,
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _RideRequestPopup(
+        ride: ride,
+        onAccept: () {
+          Navigator.pop(ctx);
+          _acceptRide(ride);
+        },
+        onDecline: () {
+          Navigator.pop(ctx);
+          _declineRide(ride);
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle(
-        statusBarColor: Colors.transparent,
-        statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
-        systemNavigationBarColor: Theme.of(context).scaffoldBackgroundColor,
-        systemNavigationBarIconBrightness:
-            isDark ? Brightness.light : Brightness.dark,
-      ),
-      child: Scaffold(
-        body: Stack(
-          children: [
-            if (isDark) const _AmbientBackground(),
-            SafeArea(
-                child: Column(children: [
-              Expanded(child: _buildTab()),
-              _buildBottomNav()
-            ])),
-          ],
+    return PopScope(
+      canPop: false,
+      onPopInvoked: (didPop) async {
+        if (didPop) return;
+        final shouldExit = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Exit App'),
+            content: const Text('Are you sure you want to exit?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Exit'),
+              ),
+            ],
+          ),
+        );
+        if (shouldExit == true) SystemNavigator.pop();
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          systemNavigationBarColor: Theme.of(context).scaffoldBackgroundColor,
+          systemNavigationBarIconBrightness:
+              isDark ? Brightness.light : Brightness.dark,
+        ),
+        child: Scaffold(
+          body: Stack(
+            children: [
+              if (isDark) const _AmbientBackground(),
+              SafeArea(
+                  child: Column(children: [
+                Expanded(child: _buildTab()),
+                _buildBottomNav()
+              ])),
+            ],
+          ),
         ),
       ),
     );
@@ -301,6 +372,9 @@ class _DriverHomeScreenState extends State<DriverHomeScreen> {
   }
 
   Widget _buildHome() {
+    if (_connecting) {
+      return const DriverHomeScreenSkeleton();
+    }
     return RefreshIndicator(
       color: AppTheme.green,
       onRefresh: _refreshHome,
@@ -961,4 +1035,179 @@ class _BlurCircle extends StatelessWidget {
           width: size,
           height: size,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle)));
+}
+
+// ─── RIDE REQUEST POPUP ──────────────────────────────────────
+class _RideRequestPopup extends StatefulWidget {
+  final RideModel ride;
+  final VoidCallback onAccept;
+  final VoidCallback onDecline;
+  const _RideRequestPopup(
+      {required this.ride, required this.onAccept, required this.onDecline});
+
+  @override
+  State<_RideRequestPopup> createState() => _RideRequestPopupState();
+}
+
+class _RideRequestPopupState extends State<_RideRequestPopup> {
+  static const _totalSeconds = 15;
+  int _remaining = _totalSeconds;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      setState(() => _remaining--);
+      if (_remaining <= 0) {
+        t.cancel();
+        if (mounted) widget.onDecline();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const bg = Color(0xFF080D0F);
+    const green = Color(0xFF00D46A);
+    final pickup = widget.ride.pickupLocation.split('|')[0];
+    final dest = widget.ride.destination.split('|')[0];
+    final progress = _remaining / _totalSeconds;
+
+    return Container(
+      decoration: const BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+                color: Colors.white24, borderRadius: BorderRadius.circular(2))),
+        const SizedBox(height: 16),
+        Row(children: [
+          Expanded(
+            child: Text('New Trip Request',
+                style: GoogleFonts.plusJakartaSans(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800)),
+          ),
+          SizedBox(
+            width: 44,
+            height: 44,
+            child: Stack(alignment: Alignment.center, children: [
+              CircularProgressIndicator(
+                  value: progress,
+                  color: green,
+                  backgroundColor: Colors.white12,
+                  strokeWidth: 3),
+              Text('$_remaining',
+                  style: GoogleFonts.plusJakartaSans(
+                      color: green, fontSize: 13, fontWeight: FontWeight.w800)),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: green.withValues(alpha: 0.3))),
+          child: Column(children: [
+            Row(children: [
+              Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                      color: green.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(50),
+                      border:
+                          Border.all(color: green.withValues(alpha: 0.4))),
+                  child: Text(widget.ride.rideType.name.toUpperCase(),
+                      style: GoogleFonts.plusJakartaSans(
+                          color: green,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800))),
+              const Spacer(),
+              Text('₦${widget.ride.fare.toStringAsFixed(0)}',
+                  style: GoogleFonts.plusJakartaSans(
+                      color: green,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800)),
+            ]),
+            const SizedBox(height: 14),
+            _PopupRoute(color: green, text: pickup),
+            Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child:
+                    Container(width: 1, height: 14, color: Colors.white24)),
+            _PopupRoute(color: Colors.white54, text: dest),
+          ]),
+        ),
+        const SizedBox(height: 20),
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: ElevatedButton(
+            onPressed: widget.onAccept,
+            style: ElevatedButton.styleFrom(
+                backgroundColor: green,
+                foregroundColor: Colors.black,
+                shape: const StadiumBorder()),
+            child: Text('Accept',
+                style: GoogleFonts.plusJakartaSans(
+                    fontWeight: FontWeight.w800, fontSize: 16)),
+          ),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          height: 48,
+          child: TextButton(
+            onPressed: widget.onDecline,
+            child: Text('Decline',
+                style: GoogleFonts.plusJakartaSans(
+                    color: Colors.white54, fontWeight: FontWeight.w600)),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _PopupRoute extends StatelessWidget {
+  final Color color;
+  final String text;
+  const _PopupRoute({required this.color, required this.text});
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 10),
+        Expanded(
+            child: Text(text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.plusJakartaSans(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600))),
+      ]);
 }

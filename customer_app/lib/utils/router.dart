@@ -2,13 +2,17 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart'
     show kIsWeb, defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../screens/splash_screen.dart';
-import '../screens/auth/login_screen.dart';
-import '../screens/auth/register_screen.dart';
-import '../screens/auth/set_password_screen.dart';
-import '../screens/auth/collect_name_screen.dart';
-import '../screens/home/home_screen.dart';
+import '../screens/auth/login_screen.dart' deferred as login_screen;
+import '../screens/auth/register_screen.dart' deferred as register_screen;
+import '../screens/auth/collect_name_screen.dart'
+    deferred as collect_name_screen;
+import '../screens/home/home_screen.dart' deferred as home_screen;
+import '../screens/profile/personal_info_screen.dart';
+import '../widgets/deferred_screen.dart';
+import '../widgets/skeletons.dart';
 
 bool get _isFirebaseSupported =>
     kIsWeb ||
@@ -16,7 +20,7 @@ bool get _isFirebaseSupported =>
     defaultTargetPlatform == TargetPlatform.iOS;
 
 final appRouter = GoRouter(
-  initialLocation: '/register',
+  initialLocation: '/',
   redirect: (context, state) async {
     final user =
         _isFirebaseSupported ? FirebaseAuth.instance.currentUser : null;
@@ -26,7 +30,6 @@ final appRouter = GoRouter(
     final isAuthRoute = loc == '/' ||
         loc == '/login' ||
         loc == '/register' ||
-        loc == '/set-password' ||
         loc == '/collect-name' ||
         loc == '/collect-details';
 
@@ -48,26 +51,53 @@ final appRouter = GoRouter(
   },
   routes: [
     GoRoute(path: '/', builder: (ctx, state) => const SplashScreen()),
-    GoRoute(path: '/login', builder: (ctx, state) => const LoginScreen()),
-    GoRoute(path: '/register', builder: (ctx, state) => const RegisterScreen()),
     GoRoute(
-      path: '/set-password',
-      builder: (ctx, state) => SetPasswordScreen(
-        phoneNumber: state.extra as String? ?? '',
+      path: '/login',
+      builder: (ctx, state) => DeferredScreen(
+        loadLibrary: login_screen.loadLibrary,
+        placeholder: const Scaffold(body: HomeScreenSkeleton()),
+        builder: (_) => login_screen.LoginScreen(),
+      ),
+    ),
+    GoRoute(
+      path: '/register',
+      builder: (ctx, state) => DeferredScreen(
+        loadLibrary: register_screen.loadLibrary,
+        placeholder: const Scaffold(body: HomeScreenSkeleton()),
+        builder: (_) => register_screen.RegisterScreen(),
       ),
     ),
     GoRoute(
       path: '/collect-details',
-      builder: (ctx, state) => CollectDetailsScreen(
-        args: state.extra as CustomerCollectDetailsArgs,
+      builder: (ctx, state) => DeferredScreen(
+        loadLibrary: collect_name_screen.loadLibrary,
+        placeholder: const Scaffold(body: HomeScreenSkeleton()),
+        builder: (_) => collect_name_screen.CollectDetailsScreen(
+          args: state.extra as dynamic,
+        ),
       ),
     ),
     GoRoute(
       path: '/collect-name',
-      builder: (ctx, state) => CollectDetailsScreen(
-        args: state.extra as CustomerCollectDetailsArgs,
+      builder: (ctx, state) => DeferredScreen(
+        loadLibrary: collect_name_screen.loadLibrary,
+        placeholder: const Scaffold(body: HomeScreenSkeleton()),
+        builder: (_) => collect_name_screen.CollectDetailsScreen(
+          args: state.extra as dynamic,
+        ),
       ),
     ),
-    GoRoute(path: '/home', builder: (ctx, state) => const HomeScreen()),
+    GoRoute(
+      path: '/home',
+      builder: (ctx, state) => DeferredScreen(
+        loadLibrary: home_screen.loadLibrary,
+        placeholder: const Scaffold(body: HomeScreenSkeleton()),
+        builder: (_) => home_screen.HomeScreen(),
+      ),
+    ),
+    GoRoute(
+      path: '/personal-info',
+      builder: (ctx, state) => const PersonalInfoScreen(),
+    ),
   ],
 );

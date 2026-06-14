@@ -13,7 +13,7 @@ class AppConstants {
   static const double bikeFarePerKm = 80.0;
   static const double kekeFarePerKm = 100.0;
   static const double baseFare = 200.0;
-  static const double commissionPercent = 0.20;
+  static const double commissionPercent = 0.15;
   static const String googleMapsApiKey =
       ''; // TODO: REPLACE WITH REAL KEY BEFORE LAUNCH
   // TODO: REMOVE BEFORE LAUNCH — replace with real Paystack public key.

@@ -51,7 +51,8 @@ class DriverNotificationService {
       if (token != null) await _saveToken(token);
     } catch (e, s) {
       await LoggerService.error('DriverNotification', 'register_token_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
     }
   }
 
@@ -62,7 +63,8 @@ class DriverNotificationService {
       await _db.collection('drivers').doc(uid).update({'fcm_token': token});
     } catch (e, s) {
       await LoggerService.error('DriverNotification', 'save_token_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
     }
   }
 
@@ -70,14 +72,16 @@ class DriverNotificationService {
     // Foreground messages are shown via setForegroundNotificationPresentationOptions.
     // Additional in-app handling (e.g. showing a banner) can be added here.
     LoggerService.info('DriverNotification', 'foreground_message',
-        extra: {'type': message.data['type']});
+        extra: {'type': message.data['type']},
+        appName: 'driver');
   }
 
   static void _handleOpen(RemoteMessage message) {
     // Navigation on tap is handled by the home screen listening to Firestore.
     // Log the open event for analytics.
     LoggerService.info('DriverNotification', 'notification_opened',
-        extra: {'type': message.data['type']});
+        extra: {'type': message.data['type']},
+        appName: 'driver');
   }
 }
 

@@ -54,14 +54,15 @@ class _TripSummaryScreenState extends State<TripSummaryScreen> {
       batch.update(
           db.collection('rides').doc(widget.ride.id), {'status': 'completed'});
 
-      batch.set(
-          db.collection('app_stats').doc('totals'),
-          {
-            'totalRevenue': FieldValue.increment(fare),
-          },
-          SetOptions(merge: true));
-
       await batch.commit();
+
+      // Fire-and-forget — permission failures are silent
+      db.collection('app_stats').doc('totals').set({
+        'totalRevenue': FieldValue.increment(fare),
+      }, SetOptions(merge: true)).catchError((_) {});
+      db.collection('drivers').doc(uid).update({
+        'total_trips': FieldValue.increment(1),
+      }).catchError((_) {});
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

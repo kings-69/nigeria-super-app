@@ -4,12 +4,14 @@
 // SECURITY: Only the PUBLIC key belongs here. The SECRET key must NEVER appear
 // in Flutter code — it belongs exclusively in your backend (Cloud Functions).
 class AppKeys {
-  static const String googleMapsApiKey = ''; // TODO: REPLACE WITH REAL KEY
-  static const String paystackPublicKey = 'pk_test_f1d33e83acadc29e22e62d10f7336d09e5a4f514'; // TODO: REMOVE BEFORE LAUNCH — swap for live key
+  static String googleMapsApiKey = '';
+  static const String paystackPublicKey =
+      'pk_test_f1d33e83acadc29e22e62d10f7336d09e5a4f514'; // TODO: REMOVE BEFORE LAUNCH — swap for live key
 }
 
 class AppConstants {
-  static const String appName = 'RideApp'; // TODO: update app name before launch
+  static const String appName =
+      'RideApp'; // TODO: update app name before launch
   static const String currency = '₦';
   static const String countryCode = '+234';
 
@@ -18,7 +20,7 @@ class AppConstants {
   static const double kekeFarePerKm = 100.0;
 
   static const double baseFare = 200.0;
-  static const double commissionPercent = 0.20;
+  static const double commissionPercent = 0.15;
 
   // Input validation limits
   static const int maxNameLength = 100;

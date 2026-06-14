@@ -30,6 +30,10 @@ service cloud.firestore {
       );
     }
 
+    function isDriver() {
+      return exists(/databases/$(database)/documents/drivers/$(request.auth.uid));
+    }
+
     // ── ADMIN FULL ACCESS ──────────────────────────────────────
     match /{collection}/{document=**} {
       allow read, write: if collection != 'admins' && isAdmin();
@@ -37,7 +41,18 @@ service cloud.firestore {
 
     // ── USERS ──────────────────────────────────────────────────
     match /users/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+        !request.resource.data.keys().hasAny([
+          'role', 'wallet_balance', 'account_status',
+          'status', 'referral_earnings'
+        ]);
+      allow update: if isOwner(userId) &&
+        !request.resource.data.diff(resource.data).affectedKeys()
+          .hasAny([
+            'role', 'wallet_balance', 'account_status',
+            'status', 'uid', 'createdAt', 'referral_earnings'
+          ]);
     }
 
     match /users/{userId}/ratings/{ratingId} {
@@ -54,7 +69,8 @@ service cloud.firestore {
 
     // ── DRIVERS ────────────────────────────────────────────────
     match /drivers/{driverId} {
-      allow read, create, delete: if isOwner(driverId);
+      allow read: if isOwner(driverId) || isAdmin();
+      allow create, delete: if isOwner(driverId);
       allow update: if isOwner(driverId) &&
         !request.resource.data.diff(resource.data).affectedKeys()
           .hasAny(['wallet', 'status', 'total_trips']);
@@ -81,20 +97,35 @@ service cloud.firestore {
       allow read, write: if isOwner(driverId);
     }
 
-    // Other driver subcollections
-    match /drivers/{driverId}/{subcollection=**} {
-      allow read, write: if isOwner(driverId);
+    match /drivers/{driverId}/transactions/{txId} {
+      allow read: if isOwner(driverId);
+      allow write: if false; // backend only
+    }
+
+    match /drivers/{driverId}/notifications/{notifId} {
+      allow read, update: if isOwner(driverId);
+      allow create: if false; // backend only
+      allow delete: if false;
     }
 
     // ── RIDES ──────────────────────────────────────────────────
     match /rides/{rideId} {
-      allow read: if isSignedIn() && isRideParticipant(resource.data);
+      allow read: if isSignedIn() && (
+        isRideParticipant(resource.data) ||
+        (isDriver() && resource.data.status == 'requested')
+      );
 
       allow create: if isSignedIn() &&
         request.resource.data.user_id == request.auth.uid &&
         request.resource.data.fare is number &&
         request.resource.data.fare > 0 &&
-        request.resource.data.fare < 500000;
+        request.resource.data.fare < 500000 &&
+        request.resource.data.status == 'requested' &&
+        request.resource.data.driver_id == null &&
+        request.resource.data.keys().hasAll([
+          'user_id', 'fare', 'status', 'pickup_location',
+          'dropoff_location', 'created_at'
+        ]);
 
       // Customer cancels — cannot modify fare or driver_id.
       allow update: if isSignedIn() &&
@@ -213,7 +244,10 @@ service cloud.firestore {
 
     // ── APP LOGS ───────────────────────────────────────────────
     match /app_logs/{logId} {
-      allow create: if isSignedIn();
+      allow create: if isSignedIn() &&
+        request.resource.data.keys().size() <= 10 &&
+        request.resource.data.message is string &&
+        request.resource.data.message.size() <= 500;
       allow read: if isAdmin();
       allow update, delete: if false;
     }

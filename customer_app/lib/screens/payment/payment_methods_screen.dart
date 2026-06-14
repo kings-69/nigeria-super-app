@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/glass_card.dart';
 
 class PaymentMethodsScreen extends StatefulWidget {
@@ -33,10 +34,7 @@ class _PaymentMethodsScreenState extends State<PaymentMethodsScreen> {
                 height: 56,
                 child: Row(
                   children: [
-                    IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        icon: Icon(Icons.arrow_back_ios_new,
-                            size: 20, color: text)),
+                    const AppBackButton(),
                     Expanded(
                         child: Text('Payment Methods',
                             textAlign: TextAlign.center,

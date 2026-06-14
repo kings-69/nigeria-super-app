@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/app_back_button.dart';
 
 class CustomerCollectDetailsArgs {
   final String email;
@@ -50,17 +51,10 @@ class _CollectDetailsScreenState extends State<CollectDetailsScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
     try {
-      final credential = await _auth.createEmailPasswordAccount(
-        email: widget.args.email,
-        password: _passwordCtrl.text,
-      );
-      final user = credential.user;
-      if (user == null) throw Exception('Registration failed.');
-      await _auth.createUserProfile(
-        uid: user.uid,
-        name: _nameCtrl.text.trim(),
-        phone: '',
-        email: widget.args.email,
+      await _auth.signUpWithEmail(
+        widget.args.email,
+        _passwordCtrl.text,
+        _nameCtrl.text.trim(),
       );
       if (mounted) context.go('/home');
     } catch (_) {
@@ -83,6 +77,8 @@ class _CollectDetailsScreenState extends State<CollectDetailsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const AppBackButton(),
+                const SizedBox(height: 20),
                 const Text('Complete Signup',
                     style: TextStyle(
                         color: Colors.white,

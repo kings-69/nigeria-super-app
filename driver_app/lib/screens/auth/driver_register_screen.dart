@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_back_button.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared/shared.dart';
 import '../../services/driver_auth_service.dart';
@@ -441,7 +442,9 @@ class _DriverRegisterScreenState extends State<DriverRegisterScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Create Driver Account')),
+      appBar: AppBar(
+          leading: const AppBackButton(),
+          title: const Text('Create Driver Account')),
       body: responsiveBody(
         SingleChildScrollView(
           padding: const EdgeInsets.all(24),

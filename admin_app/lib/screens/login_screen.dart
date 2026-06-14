@@ -44,7 +44,7 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = 'Login failed. Please try again.';
+          _error = e.toString().replaceFirst('Exception: ', '');
           _loading = false;
         });
       }

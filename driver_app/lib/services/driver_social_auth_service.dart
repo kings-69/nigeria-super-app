@@ -31,7 +31,8 @@ class DriverSocialAuthService {
       return false;
     } catch (e, s) {
       await LoggerService.error('DriverSocialAuth', 'google_signin_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       rethrow;
     }
   }
@@ -59,7 +60,8 @@ class DriverSocialAuthService {
       return false;
     } catch (e, s) {
       await LoggerService.error('DriverSocialAuth', 'apple_signin_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       rethrow;
     }
   }
@@ -86,6 +88,7 @@ class DriverSocialAuthService {
       'created_at': DateTime.now().toIso8601String(),
     });
     await LoggerService.info('DriverSocialAuth', 'driver_created',
-        userId: user.uid);
+        userId: user.uid,
+        appName: 'driver');
   }
 }

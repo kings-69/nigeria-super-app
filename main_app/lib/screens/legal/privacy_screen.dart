@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/glass_card.dart';
 
 class PrivacyScreen extends StatelessWidget {
@@ -12,9 +13,7 @@ class PrivacyScreen extends StatelessWidget {
         SizedBox(
             height: 56,
             child: Row(children: [
-              IconButton(
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.arrow_back_ios_new)),
+              const AppBackButton(),
               Expanded(
                   child: Text('Privacy Policy',
                       textAlign: TextAlign.center,

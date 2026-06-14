@@ -97,10 +97,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                 }
                               },
                               style: ElevatedButton.styleFrom(
-                                  backgroundColor: _index == 2
-                                      ? AppTheme.amber
-                                      : Colors.white,
-                                  foregroundColor: Colors.black,
+                                  backgroundColor: AppTheme.amber,
+                                  foregroundColor: Colors.white,
                                   shape: const StadiumBorder()),
                               child: Text(
                                   _index == 2 ? 'Get Started' : 'Next →',

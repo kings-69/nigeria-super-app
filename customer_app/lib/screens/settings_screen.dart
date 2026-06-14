@@ -1,3 +1,4 @@
+import '../screens/profile/personal_info_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -7,11 +8,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_provider.dart';
 import '../widgets/glass_card.dart';
+import '../widgets/skeletons.dart';
 import 'legal/privacy_screen.dart';
 import 'legal/terms_screen.dart';
 import 'notifications_screen.dart';
 import 'payment/payment_methods_screen.dart';
-import 'profile_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -22,6 +23,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _locationSharing = true;
+  bool _isLoading = true;
 
   @override
   void initState() {
@@ -30,10 +32,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _loadToggles() async {
+    await Future.delayed(const Duration(milliseconds: 500));
     final prefs = await SharedPreferences.getInstance();
     if (!mounted) return;
-    setState(() =>
-        _locationSharing = prefs.getBool('settings_location_sharing') ?? true);
+    setState(() {
+      _locationSharing = prefs.getBool('settings_location_sharing') ?? true;
+      _isLoading = false;
+    });
   }
 
   Future<void> _setToggle(String key, bool value) async {
@@ -45,6 +50,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final glass = Theme.of(context).extension<GlassTheme>()!;
     final primaryText = Theme.of(context).colorScheme.onSurface;
+
+    if (_isLoading) {
+      return const Scaffold(
+        body: SafeArea(child: SettingsScreenSkeleton()),
+      );
+    }
 
     return Scaffold(
       body: SafeArea(
@@ -103,7 +114,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _SettingsRow(
                         icon: Icons.person_outline,
                         title: 'Personal Info',
-                        onTap: () => _push(const ProfileScreen())),
+                        onTap: () => _push(const PersonalInfoScreen())),
                     _SettingsRow(
                         icon: Icons.credit_card_outlined,
                         title: 'Payment Methods',

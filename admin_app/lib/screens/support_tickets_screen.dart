@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:shared/shared.dart';
 import '../theme/admin_theme.dart';
 
 class SupportTicketsScreen extends StatefulWidget {
@@ -103,7 +104,9 @@ class _TicketCardState extends State<_TicketCard> {
           .collection('support_tickets')
           .doc(widget.doc.id)
           .update({'status': status});
-    } catch (e) {
+    } catch (e, s) {
+      await LoggerService.error('SupportTickets', 'update_status_failed',
+          errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Something went wrong. Please try again.')));
@@ -129,7 +132,9 @@ class _TicketCardState extends State<_TicketCard> {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('Reply sent')));
       }
-    } catch (e) {
+    } catch (e, s) {
+      await LoggerService.error('SupportTickets', 'send_reply_failed',
+          errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) {
         setState(() => _saving = false);
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(

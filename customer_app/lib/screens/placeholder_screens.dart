@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared/shared.dart';
+import '../widgets/app_back_button.dart';
 
 class _ComingSoonPage extends StatelessWidget {
   final IconData icon;
@@ -11,20 +12,34 @@ class _ComingSoonPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: Center(
+      body: SafeArea(
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: 56, color: AppTheme.primary),
-            const SizedBox(height: 16),
-            Text(title,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w600)),
-            const SizedBox(height: 8),
-            const Text('Coming in Phase 2',
-                style: TextStyle(color: Color(0xFF888888), fontSize: 14)),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(8, 8, 8, 0),
+              child: AppBackButton(),
+            ),
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 56, color: AppTheme.primary),
+                    const SizedBox(height: 16),
+                    Text(title,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    const Text('Coming in Phase 2',
+                        style: TextStyle(
+                            color: Color(0xFF888888), fontSize: 14)),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),

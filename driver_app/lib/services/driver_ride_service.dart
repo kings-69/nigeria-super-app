@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared/shared.dart';
 
 class DriverRideService {
@@ -36,15 +37,17 @@ class DriverRideService {
       });
     } catch (e, s) {
       await LoggerService.error('DriverRideService', 'set_online_status_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       rethrow;
     }
   }
 
-  Stream<List<RideModel>> incomingRidesStream() {
+  Stream<List<RideModel>> incomingRidesStream({required String vehicleType}) {
     return _db
         .collection('rides')
         .where('status', isEqualTo: RideStatus.requested.name)
+        .where('ride_type', isEqualTo: vehicleType)
         .orderBy('created_at', descending: true)
         .limit(10)
         .snapshots()
@@ -52,19 +55,23 @@ class DriverRideService {
             snap.docs.map((d) => RideModel.fromMap(d.data())).toList());
   }
 
-  Future<List<RideModel>> getIncomingRides() async {
+  Future<List<RideModel>> getIncomingRides({required String vehicleType}) async {
     try {
       final snap = await _db
           .collection('rides')
           .where('status', isEqualTo: RideStatus.requested.name)
+          .where('ride_type', isEqualTo: vehicleType)
           .orderBy('created_at', descending: true)
           .limit(10)
           .get();
       return snap.docs.map((d) => RideModel.fromMap(d.data())).toList();
     } catch (e, s) {
+      debugPrint('RIDES ERROR FULL: ${e.toString()}');
+      debugPrint('RIDES ERROR TYPE: ${e.runtimeType}');
       await LoggerService.error(
           'DriverRideService', 'get_incoming_rides_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       return [];
     }
   }
@@ -78,10 +85,12 @@ class DriverRideService {
         'status': RideStatus.accepted.name,
       });
       await LoggerService.info('DriverRideService', 'ride_accepted',
-          userId: uid, extra: {'rideId': rideId});
+          userId: uid, extra: {'rideId': rideId},
+          appName: 'driver');
     } catch (e, s) {
       await LoggerService.error('DriverRideService', 'accept_ride_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       rethrow;
     }
   }
@@ -97,14 +106,17 @@ class DriverRideService {
       await _db.collection('rides').doc(rideId).update({'status': status.name});
       if (status == RideStatus.completed) {
         await LoggerService.info('DriverRideService', 'ride_completed',
-            userId: uid, extra: {'rideId': rideId});
+            userId: uid, extra: {'rideId': rideId},
+            appName: 'driver');
       } else if (status == RideStatus.cancelled) {
         await LoggerService.warning('DriverRideService', 'ride_cancelled',
-            userId: uid, extra: {'rideId': rideId});
+            userId: uid, extra: {'rideId': rideId},
+            appName: 'driver');
       }
     } catch (e, s) {
       await LoggerService.error('DriverRideService', 'update_status_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       rethrow;
     }
   }
@@ -123,7 +135,8 @@ class DriverRideService {
     } catch (e, s) {
       await LoggerService.error(
           'DriverRideService', 'get_completed_rides_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       return [];
     }
   }

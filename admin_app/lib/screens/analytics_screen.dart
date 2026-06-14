@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:shared/shared.dart';
 import '../theme/admin_theme.dart';
 
 class AnalyticsScreen extends StatefulWidget {
@@ -34,7 +35,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           _loading = false;
         });
       }
-    } catch (_) {
+    } catch (e, s) {
+      await LoggerService.error('Analytics', 'load_failed',
+          errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -72,7 +75,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             dt.isBefore(weekEnd) &&
             r['status'] == 'completed';
       }).fold(
-          0.0, (acc, r) => acc + ((r['fare'] ?? 0) as num).toDouble() * 0.20);
+          0.0, (acc, r) => acc + ((r['fare'] ?? 0) as num).toDouble() * 0.15);
       return BarChartGroupData(x: i, barRods: [
         BarChartRodData(
             toY: revenue,

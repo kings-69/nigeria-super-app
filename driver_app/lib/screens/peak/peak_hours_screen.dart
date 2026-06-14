@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_back_button.dart';
 import 'package:shared/shared.dart';
 
 class PeakHoursScreen extends StatelessWidget {
@@ -35,7 +36,8 @@ class PeakHoursScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Peak Hours')),
+      appBar: AppBar(
+          leading: const AppBackButton(), title: const Text('Peak Hours')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(

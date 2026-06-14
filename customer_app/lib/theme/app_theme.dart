@@ -124,7 +124,7 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: brightness == Brightness.dark
               ? Colors.white
-              : const Color(0xFF0D0D1A),
+              : const Color(0xFFF5A623),
           foregroundColor:
               brightness == Brightness.dark ? Colors.black : Colors.white,
           elevation: 0,

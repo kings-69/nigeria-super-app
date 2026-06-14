@@ -3,10 +3,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../widgets/app_back_button.dart';
 import 'package:shared/shared.dart' hide AppTheme;
 import '../../services/driver_ride_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/glass_card.dart';
+import '../../widgets/skeletons.dart';
 
 class EarningsScreen extends StatefulWidget {
   const EarningsScreen({super.key});
@@ -55,7 +57,8 @@ class _EarningsScreenState extends State<EarningsScreen> {
       });
     } catch (e, s) {
       await LoggerService.error('EarningsScreen', 'load_earnings_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       if (!mounted) return;
       setState(() {
         _rides = [];
@@ -90,67 +93,72 @@ class _EarningsScreenState extends State<EarningsScreen> {
 
     return Scaffold(
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : RefreshIndicator(
-                    color: AppTheme.green,
-                    onRefresh: _load,
-                    child: SingleChildScrollView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.only(bottom: 24),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('Earnings',
-                                        style: GoogleFonts.plusJakartaSans(
-                                            color: text,
-                                            fontSize: 28,
-                                            fontWeight: FontWeight.w800)),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                        'Track your wallet, trips, and payouts',
-                                        style: GoogleFonts.plusJakartaSans(
-                                            color: glass.textSecondary,
-                                            fontSize: 14)),
-                                  ]),
-                            ),
-                            _WalletHero(
-                                balance: _walletBalance,
-                                cash: _cashEarnings,
-                                card: _cardEarnings,
-                                canWithdraw: _walletBalance >= _minWithdrawal,
-                                onWithdraw: () => context.push('/wallet')),
-                            _TabPills(
-                                selected: _selectedTab,
-                                onChanged: (value) =>
-                                    setState(() => _selectedTab = value)),
-                            _SummaryCard(
-                                trips: _tabRides.length,
-                                gross: _gross,
-                                commission: _commission,
-                                net: _net),
-                            Padding(
-                              padding:
-                                  const EdgeInsets.fromLTRB(20, 18, 20, 12),
-                              child: Text('Recent Transactions',
-                                  style: GoogleFonts.plusJakartaSans(
-                                      color: text,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w800)),
-                            ),
-                            const _TransactionHistory(),
-                          ]),
-                    ),
-                  ),
-          ),
+        child: Stack(
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: _loading
+                    ? const EarningsScreenSkeleton()
+                    : RefreshIndicator(
+                        color: AppTheme.green,
+                        onRefresh: _load,
+                        child: SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.only(bottom: 24),
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+                                  child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Earnings',
+                                            style: GoogleFonts.plusJakartaSans(
+                                                color: text,
+                                                fontSize: 28,
+                                                fontWeight: FontWeight.w800)),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                            'Track your wallet, trips, and payouts',
+                                            style: GoogleFonts.plusJakartaSans(
+                                                color: glass.textSecondary,
+                                                fontSize: 14)),
+                                      ]),
+                                ),
+                                _WalletHero(
+                                    balance: _walletBalance,
+                                    cash: _cashEarnings,
+                                    card: _cardEarnings,
+                                    canWithdraw: _walletBalance >= _minWithdrawal,
+                                    onWithdraw: () => context.push('/wallet')),
+                                _TabPills(
+                                    selected: _selectedTab,
+                                    onChanged: (value) =>
+                                        setState(() => _selectedTab = value)),
+                                _SummaryCard(
+                                    trips: _tabRides.length,
+                                    gross: _gross,
+                                    commission: _commission,
+                                    net: _net),
+                                Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(20, 18, 20, 12),
+                                  child: Text('Recent Transactions',
+                                      style: GoogleFonts.plusJakartaSans(
+                                          color: text,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w800)),
+                                ),
+                                const _TransactionHistory(),
+                              ]),
+                        ),
+                      ),
+              ),
+            ),
+            const Positioned(top: 8, left: 8, child: AppBackButton()),
+          ],
         ),
       ),
     );

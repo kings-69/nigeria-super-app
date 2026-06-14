@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../widgets/app_back_button.dart';
 import 'package:shared/shared.dart';
 import '../../services/driver_auth_service.dart';
 import '../../utils/responsive.dart';
@@ -55,6 +56,11 @@ class _PendingApprovalScreenState extends State<PendingApprovalScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: AppBackButton(),
+              ),
+              const SizedBox(height: 20),
               Container(
                 width: 100,
                 height: 100,

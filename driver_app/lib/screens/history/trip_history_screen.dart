@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import '../../widgets/app_back_button.dart';
 import 'package:shared/shared.dart' hide AppTheme;
 import '../../services/driver_ride_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/glass_card.dart';
+import '../../widgets/skeletons.dart';
 
 class TripHistoryScreen extends StatefulWidget {
   const TripHistoryScreen({super.key});
@@ -43,74 +45,73 @@ class _TripHistoryScreenState extends State<TripHistoryScreen> {
     final text = Theme.of(context).colorScheme.onSurface;
     return Scaffold(
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 620),
-            child: RefreshIndicator(
-              color: AppTheme.green,
-              onRefresh: _load,
-              child: _loading
-                  ? ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      children: const [
-                          SizedBox(
-                              height: 280,
-                              child: Center(child: CircularProgressIndicator()))
-                        ])
-                  : _all.isEmpty
-                      ? ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-                          children: [
-                              Text('Trip History',
-                                  style: GoogleFonts.plusJakartaSans(
-                                      color: text,
-                                      fontSize: 28,
-                                      fontWeight: FontWeight.w800)),
-                              SizedBox(
-                                  height: 320,
-                                  child: Center(
-                                      child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                        Icon(Icons.history,
-                                            size: 56,
-                                            color: glass.textSecondary
-                                                .withValues(alpha: 0.3)),
-                                        const SizedBox(height: 12),
-                                        Text('No trips yet',
-                                            style: GoogleFonts.plusJakartaSans(
-                                                color: text,
-                                                fontSize: 18,
-                                                fontWeight: FontWeight.w800)),
-                                        const SizedBox(height: 5),
-                                        Text(
-                                            'Complete your first trip to see history here',
-                                            style: GoogleFonts.plusJakartaSans(
-                                                color: glass.textSecondary,
-                                                fontSize: 13)),
-                                      ]))),
-                            ])
-                      : ListView.builder(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-                          itemCount: _all.length + 1,
-                          itemBuilder: (_, index) {
-                            if (index == 0) {
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 18),
-                                child: Text('Trip History',
-                                    style: GoogleFonts.plusJakartaSans(
-                                        color: text,
-                                        fontSize: 28,
-                                        fontWeight: FontWeight.w800)),
-                              );
-                            }
-                            return _TripTile(ride: _all[index - 1]);
-                          },
-                        ),
+        child: Stack(
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: RefreshIndicator(
+                  color: AppTheme.green,
+                  onRefresh: _load,
+                  child: _loading
+                      ? const DriverHistoryScreenSkeleton()
+                      : _all.isEmpty
+                          ? ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                              children: [
+                                  Text('Trip History',
+                                      style: GoogleFonts.plusJakartaSans(
+                                          color: text,
+                                          fontSize: 28,
+                                          fontWeight: FontWeight.w800)),
+                                  SizedBox(
+                                      height: 320,
+                                      child: Center(
+                                          child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                            Icon(Icons.history,
+                                                size: 56,
+                                                color: glass.textSecondary
+                                                    .withValues(alpha: 0.3)),
+                                            const SizedBox(height: 12),
+                                            Text('No trips yet',
+                                                style: GoogleFonts.plusJakartaSans(
+                                                    color: text,
+                                                    fontSize: 18,
+                                                    fontWeight: FontWeight.w800)),
+                                            const SizedBox(height: 5),
+                                            Text(
+                                                'Complete your first trip to see history here',
+                                                style: GoogleFonts.plusJakartaSans(
+                                                    color: glass.textSecondary,
+                                                    fontSize: 13)),
+                                          ]))),
+                                ])
+                          : ListView.builder(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+                              itemCount: _all.length + 1,
+                              itemBuilder: (_, index) {
+                                if (index == 0) {
+                                  return Padding(
+                                    padding: const EdgeInsets.only(bottom: 18),
+                                    child: Text('Trip History',
+                                        style: GoogleFonts.plusJakartaSans(
+                                            color: text,
+                                            fontSize: 28,
+                                            fontWeight: FontWeight.w800)),
+                                  );
+                                }
+                                return _TripTile(ride: _all[index - 1]);
+                              },
+                            ),
+                ),
+              ),
             ),
-          ),
+            const Positioned(top: 8, left: 8, child: AppBackButton()),
+          ],
         ),
       ),
     );

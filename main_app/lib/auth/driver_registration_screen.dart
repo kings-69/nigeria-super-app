@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../shared/app_colors.dart';
 import '../shared/constants.dart';
 import '../shared/logger_service.dart';
+import '../widgets/app_back_button.dart';
 
 class DriverRegistrationScreen extends StatefulWidget {
   const DriverRegistrationScreen({super.key});
@@ -106,11 +107,13 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
           SetOptions(merge: true));
       await batch.commit();
 
-      await LoggerService.info('DriverReg', 'driver_registered', userId: uid);
+      await LoggerService.info('DriverReg', 'driver_registered', userId: uid,
+          appName: 'main');
       if (mounted) context.go('/pending-approval');
     } catch (e, s) {
       await LoggerService.error('DriverReg', 'registration_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'main');
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -125,6 +128,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
           backgroundColor: AppColors.background,
+          leading: const AppBackButton(fallbackRoute: '/category'),
           title: const Text('Driver Registration')),
       body: SafeArea(
         child: Center(

@@ -7,11 +7,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared/shared.dart' hide AppTheme;
 import 'package:url_launcher/url_launcher.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/glass_card.dart';
 import 'cancellation_screen.dart';
 import 'trip_summary_screen.dart';
-
-enum TripStatus { toPickup, arrived, passengerOnboard }
 
 class ActiveTripScreen extends StatefulWidget {
   final RideModel ride;
@@ -29,7 +28,8 @@ class ActiveTripScreen extends StatefulWidget {
 }
 
 class _ActiveTripScreenState extends State<ActiveTripScreen> {
-  TripStatus _status = TripStatus.toPickup;
+  String _status = 'accepted';
+  String? _passengerPhone;
   final _startTime = DateTime.now();
   bool _cancellationLocked = false;
   DateTime? _lockStartTime;
@@ -38,11 +38,14 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
   static const _lockDurationSeconds = 300;
   static const _lockDistanceMeters = 100.0;
   StreamSubscription<Position>? _positionSub;
+  DateTime? _lastLocationWrite;
 
   @override
   void initState() {
     super.initState();
+    _status = _initialStatus();
     _startProximityWatch();
+    _loadPassengerPhone();
   }
 
   @override
@@ -50,6 +53,16 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
     _lockTimer?.cancel();
     _positionSub?.cancel();
     super.dispose();
+  }
+
+  String _initialStatus() {
+    return switch (widget.ride.status) {
+      RideStatus.accepted => 'accepted',
+      RideStatus.ongoing => 'in_progress',
+      RideStatus.completed => 'completed',
+      RideStatus.cancelled => 'cancelled',
+      _ => 'accepted',
+    };
   }
 
   void _startProximityWatch() {
@@ -68,6 +81,23 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
       final dist = Geolocator.distanceBetween(
           pos.latitude, pos.longitude, pickupLat, pickupLng);
       if (dist <= _lockDistanceMeters) _activateCancellationLock();
+
+      // Write driver location to Firestore max once every 5 seconds
+      final now = DateTime.now();
+      if (_lastLocationWrite == null ||
+          now.difference(_lastLocationWrite!).inSeconds >= 5) {
+        _lastLocationWrite = now;
+        FirebaseFirestore.instance
+            .collection('rides')
+            .doc(widget.ride.id)
+            .update({
+          'driverLocation': {
+            'lat': pos.latitude,
+            'lng': pos.longitude,
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+        }).catchError((_) {});
+      }
     });
   }
 
@@ -109,7 +139,7 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
           SnackBar(content: Text('Cancellation locked for $_lockCountdown')));
       return;
     }
-    if (_status == TripStatus.passengerOnboard) {
+    if (_status == 'in_progress') {
       await _flagSuspiciousCancellation();
     }
     if (!mounted) {
@@ -134,12 +164,29 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
       });
     } catch (e, s) {
       await LoggerService.error('ActiveTrip', 'flag_cancellation_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
+    }
+  }
+
+  Future<void> _loadPassengerPhone() async {
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.ride.userId)
+          .get();
+      final phone = (doc.data()?['phone'] as String?)?.trim();
+      if (!mounted) return;
+      setState(() => _passengerPhone = (phone == null || phone.isEmpty) ? null : phone);
+    } catch (_) {
+      if (mounted) setState(() => _passengerPhone = null);
     }
   }
 
   Future<void> _callPassenger() async {
-    final uri = Uri.parse('tel:${widget.passengerPhone}');
+    final passengerPhone = _passengerPhone;
+    if (passengerPhone == null) return;
+    final uri = Uri.parse('tel:$passengerPhone');
     if (await canLaunchUrl(uri)) await launchUrl(uri);
   }
 
@@ -163,21 +210,63 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
     if (confirmed == true && mounted) {
       const msg =
           'EMERGENCY! Driver needs help. Location: https://maps.google.com/?q=6.5244,3.3792';
+      final sosPhone = _passengerPhone ?? '+2348012345678';
       final uri =
-          Uri.parse('sms:+2348012345678?body=${Uri.encodeComponent(msg)}');
+          Uri.parse('sms:$sosPhone?body=${Uri.encodeComponent(msg)}');
       if (await canLaunchUrl(uri)) await launchUrl(uri);
     }
   }
 
-  void _onActionButton() {
-    if (_status == TripStatus.toPickup) {
-      setState(() => _status = TripStatus.arrived);
-    } else if (_status == TripStatus.arrived) {
-      setState(() => _status = TripStatus.passengerOnboard);
-    } else {
+  Future<bool> _updateRideDocument(
+    String status, {
+    Map<String, dynamic> extra = const {},
+  }) async {
+    try {
+      await FirebaseFirestore.instance
+          .collection('rides')
+          .doc(widget.ride.id)
+          .update({
+        'status': status,
+        ...extra,
+      });
+      if (mounted) setState(() => _status = status);
+      return true;
+    } catch (e, s) {
+      await LoggerService.error('ActiveTrip', 'status_update_failed',
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('Something went wrong. Please try again.')),
+        );
+      }
+      return false;
+    }
+  }
+
+  Future<void> _onActionButton() async {
+    if (_status == 'accepted') {
+      await _updateRideDocument('arrived');
+      return;
+    }
+
+    if (_status == 'arrived') {
+      await _updateRideDocument('in_progress', extra: {
+        'started_at': DateTime.now().toIso8601String(),
+      });
+      return;
+    }
+
+    if (_status == 'in_progress') {
+      final updated = await _updateRideDocument('completed', extra: {
+        'completed_at': DateTime.now().toIso8601String(),
+      });
+      if (!updated) return;
       _positionSub?.cancel();
       _lockTimer?.cancel();
       final duration = DateTime.now().difference(_startTime);
+      if (!mounted) return;
       Navigator.pushReplacement(
           context,
           MaterialPageRoute(
@@ -195,14 +284,16 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
     final pickup = widget.ride.pickupLocation.split('|')[0];
     final dest = widget.ride.destination.split('|')[0];
     final title = switch (_status) {
-      TripStatus.toPickup => 'Trip Accepted',
-      TripStatus.arrived => "You've Arrived!",
-      TripStatus.passengerOnboard => 'Trip in Progress',
+      'accepted' => 'Trip Accepted',
+      'arrived' => "You've Arrived!",
+      'in_progress' => 'Trip in Progress',
+      _ => 'Trip Accepted',
     };
     final button = switch (_status) {
-      TripStatus.toPickup => "I've Arrived",
-      TripStatus.arrived => 'Start Trip',
-      TripStatus.passengerOnboard => 'Complete Trip',
+      'accepted' => "I've Arrived",
+      'arrived' => 'Start Trip',
+      'in_progress' => 'Complete Trip',
+      _ => "I've Arrived",
     };
     return Scaffold(
       body: SafeArea(
@@ -211,9 +302,7 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              IconButton(
-                  onPressed: _tryCancel,
-                  icon: Icon(Icons.arrow_back_ios_new, color: text, size: 20)),
+              AppBackButton(onPressed: _tryCancel),
               const Spacer(),
               IconButton(
                   onPressed: _triggerSOS,
@@ -222,8 +311,7 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
             const SizedBox(height: 8),
             Text(title,
                 style: GoogleFonts.plusJakartaSans(
-                    color:
-                        _status == TripStatus.arrived ? text : AppTheme.green,
+                    color: _status == 'arrived' ? text : AppTheme.green,
                     fontSize: 22,
                     fontWeight: FontWeight.w800)),
             const SizedBox(height: 14),
@@ -240,28 +328,18 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
                             color: AppTheme.amber, fontWeight: FontWeight.w800))
                   ])),
             const SizedBox(height: 12),
-            if (_status == TripStatus.toPickup)
+            if (_status == 'accepted')
               _AddressCard(
                   label: 'Pickup address',
                   address: pickup,
                   dotColor: AppTheme.green,
                   pulsing: true),
-            if (_status == TripStatus.arrived)
+            if (_status == 'arrived')
               GlassCard(
                   borderRadius: 20,
                   padding: const EdgeInsets.all(18),
                   child: Row(children: [
-                    Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                            color: AppTheme.amber,
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                  color: AppTheme.amber.withValues(alpha: 0.5),
-                                  blurRadius: 10)
-                            ])),
+                    const _PulsingDot(color: AppTheme.amber, size: 10),
                     const SizedBox(width: 12),
                     Expanded(
                         child: Text('Waiting for customer...',
@@ -270,7 +348,7 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
                                 fontSize: 16,
                                 fontWeight: FontWeight.w800)))
                   ])),
-            if (_status == TripStatus.passengerOnboard)
+            if (_status == 'in_progress')
               _ProgressCard(dest: dest, fare: widget.ride.fare),
             const SizedBox(height: 14),
             GlassCard(
@@ -299,15 +377,81 @@ class _ActiveTripScreenState extends State<ActiveTripScreen> {
                       child: Text(button,
                           style: GoogleFonts.plusJakartaSans(
                               fontSize: 15, fontWeight: FontWeight.w800)))),
-              const SizedBox(width: 10),
-              IconButton(
-                  onPressed: _callPassenger,
-                  style: IconButton.styleFrom(
-                      backgroundColor: AppTheme.green,
-                      foregroundColor: Colors.black),
-                  icon: const Icon(Icons.phone)),
+              if (_passengerPhone != null) ...[
+                const SizedBox(width: 10),
+                IconButton(
+                    onPressed: _callPassenger,
+                    style: IconButton.styleFrom(
+                        backgroundColor: AppTheme.green,
+                        foregroundColor: Colors.black),
+                    icon: const Icon(Icons.phone)),
+              ],
             ]),
+            if (_status == 'arrived') ...[
+              const SizedBox(height: 10),
+              Text('Waiting for passenger...',
+                  style: GoogleFonts.plusJakartaSans(
+                      color: AppTheme.amber,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800)),
+            ],
           ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _PulsingDot extends StatefulWidget {
+  final Color color;
+  final double size;
+
+  const _PulsingDot({required this.color, required this.size});
+
+  @override
+  State<_PulsingDot> createState() => _PulsingDotState();
+}
+
+class _PulsingDotState extends State<_PulsingDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 850),
+    )..repeat(reverse: true);
+    _scale = Tween<double>(begin: 0.78, end: 1.2).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(
+      scale: _scale,
+      child: Container(
+        width: widget.size,
+        height: widget.size,
+        decoration: BoxDecoration(
+          color: widget.color,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: widget.color.withValues(alpha: 0.5),
+              blurRadius: 10,
+              spreadRadius: 1,
+            ),
+          ],
         ),
       ),
     );
@@ -329,19 +473,13 @@ class _AddressCard extends StatelessWidget {
       borderRadius: 20,
       padding: const EdgeInsets.all(18),
       child: Row(children: [
-        Container(
-            width: 12,
-            height: 12,
-            decoration: BoxDecoration(
-                color: dotColor,
-                shape: BoxShape.circle,
-                boxShadow: pulsing
-                    ? [
-                        BoxShadow(
-                            color: dotColor.withValues(alpha: 0.5),
-                            blurRadius: 10)
-                      ]
-                    : null)),
+        pulsing
+            ? _PulsingDot(color: dotColor, size: 12)
+            : Container(
+                width: 12,
+                height: 12,
+                decoration:
+                    BoxDecoration(color: dotColor, shape: BoxShape.circle)),
         const SizedBox(width: 12),
         Expanded(
             child:

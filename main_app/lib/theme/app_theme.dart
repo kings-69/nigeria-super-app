@@ -72,6 +72,8 @@ class AppTheme {
             behavior: SnackBarBehavior.floating),
         elevatedButtonTheme: ElevatedButtonThemeData(
             style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFF5A623),
+                foregroundColor: Colors.white,
                 shape: const StadiumBorder(), elevation: 0)),
       );
 
@@ -108,6 +110,8 @@ class AppTheme {
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFF5A623),
+              foregroundColor: Colors.white,
               shape: const StadiumBorder(), elevation: 0),
         ),
       );

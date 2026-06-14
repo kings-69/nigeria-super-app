@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/app_back_button.dart';
 import 'package:image/image.dart' as img;
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
@@ -88,7 +89,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
       });
     } catch (e, s) {
       await LoggerService.error('DocumentUpload', 'compress_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       if (!mounted) return;
       setState(() => _compressingType = null);
       final message = e.toString().replaceFirst('Exception: ', '');
@@ -201,7 +203,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
       context.go('/pending');
     } catch (e, s) {
       await LoggerService.error('DocumentUpload', 'submit_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       if (mounted) {
         setState(() {
           _isUploading = false;
@@ -218,7 +221,9 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Driver Verification')),
+      appBar: AppBar(
+          leading: const AppBackButton(),
+          title: const Text('Driver Verification')),
       body: responsiveBody(
         SingleChildScrollView(
           padding: const EdgeInsets.all(24),

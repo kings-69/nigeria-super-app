@@ -1,75 +1,132 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass_card.dart';
+import '../widgets/skeletons.dart';
 
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
     final glass = Theme.of(context).extension<GlassTheme>()!;
     final text = Theme.of(context).colorScheme.onSurface;
-    final items = [
-      const _Item(Icons.directions_car_rounded, 'New trip request',
-          'CAR • Abuja Gwarinpa → Apo Abuja • ₦1,550', 'Just now', true),
-      const _Item(Icons.check_rounded, 'Trip completed',
-          'You earned ₦1,317 (after commission)', '2 hours ago', false),
-      const _Item(Icons.account_balance_wallet_rounded, 'Withdrawal processed',
-          '₦5,000 sent to your bank account', 'Yesterday', false),
-      const _Item(Icons.star_rounded, 'New rating received',
-          'A customer rated you 5 stars!', '2 days ago', false),
-      const _Item(Icons.notifications_rounded, 'Peak hours alert',
-          'High demand in Wuse 2 right now. Go online!', '3 days ago', false),
-    ];
+    final green = Theme.of(context).colorScheme.primary;
+
     return Scaffold(
       body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Notifications',
-                style: GoogleFonts.plusJakartaSans(
-                    color: text, fontSize: 28, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            Text('Driver updates and trip alerts',
-                style: GoogleFonts.plusJakartaSans(
-                    color: glass.textSecondary, fontSize: 14)),
-            const SizedBox(height: 20),
-            ...items.map((item) => _NotificationCard(item: item)),
-          ]),
-        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Notifications',
+                  style: GoogleFonts.plusJakartaSans(
+                      color: text, fontSize: 28, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text('Driver updates and trip alerts',
+                  style: GoogleFonts.plusJakartaSans(
+                      color: glass.textSecondary, fontSize: 14)),
+            ]),
+          ),
+          Expanded(
+            child: uid == null
+                ? _empty(glass)
+                : StreamBuilder<QuerySnapshot>(
+                    stream: FirebaseFirestore.instance
+                        .collection('drivers')
+                        .doc(uid)
+                        .collection('notifications')
+                        .orderBy('createdAt', descending: true)
+                        .limit(50)
+                        .snapshots(),
+                    builder: (context, snap) {
+                      if (snap.connectionState == ConnectionState.waiting) {
+                        return const Center(
+                            child: DriverSettingsScreenSkeleton());
+                      }
+                      final docs = snap.data?.docs ?? [];
+                      if (docs.isEmpty) return _empty(glass);
+                      return ListView.builder(
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                        itemCount: docs.length,
+                        itemBuilder: (context, i) {
+                          final d =
+                              docs[i].data() as Map<String, dynamic>;
+                          return _NotifCard(data: d);
+                        },
+                      );
+                    },
+                  ),
+          ),
+        ]),
       ),
     );
   }
+
+  Widget _empty(GlassTheme glass) => Center(
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.notifications_none_rounded,
+              size: 56, color: glass.textSecondary),
+          const SizedBox(height: 12),
+          Text('No notifications yet',
+              style: GoogleFonts.plusJakartaSans(
+                  color: glass.textSecondary, fontSize: 15)),
+        ]),
+      );
 }
 
-class _Item {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String time;
-  final bool unread;
-  const _Item(this.icon, this.title, this.subtitle, this.time, this.unread);
-}
+class _NotifCard extends StatelessWidget {
+  final Map<String, dynamic> data;
+  const _NotifCard({required this.data});
 
-class _NotificationCard extends StatelessWidget {
-  final _Item item;
-  const _NotificationCard({required this.item});
+  IconData _icon(String? type) {
+    switch (type) {
+      case 'ride_request':
+        return Icons.directions_car_rounded;
+      case 'payment':
+        return Icons.account_balance_wallet_rounded;
+      case 'rating':
+        return Icons.star_rounded;
+      default:
+        return Icons.notifications_rounded;
+    }
+  }
+
+  String _timeAgo(dynamic ts) {
+    if (ts == null) return '';
+    DateTime dt;
+    try {
+      dt = (ts as Timestamp).toDate();
+    } catch (_) {
+      return '';
+    }
+    final diff = DateTime.now().difference(dt);
+    if (diff.inMinutes < 1) return 'Just now';
+    if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return '${diff.inHours}h ago';
+    return '${diff.inDays}d ago';
+  }
 
   @override
   Widget build(BuildContext context) {
     final glass = Theme.of(context).extension<GlassTheme>()!;
     final text = Theme.of(context).colorScheme.onSurface;
     final green = Theme.of(context).colorScheme.primary;
-    final color = item.icon == Icons.star_rounded ? AppTheme.amber : green;
+    final type = data['type'] as String?;
+    final color =
+        type == 'rating' ? AppTheme.amber : green;
+    final isUnread = data['isRead'] == false;
+
     return GlassCard(
       margin: const EdgeInsets.only(bottom: 10),
       borderRadius: 16,
       padding: EdgeInsets.zero,
       child: Stack(children: [
-        if (item.unread)
+        if (isUnread)
           Positioned(
               left: 0,
               top: 14,
@@ -77,7 +134,8 @@ class _NotificationCard extends StatelessWidget {
               child: Container(
                   width: 3,
                   decoration: BoxDecoration(
-                      color: green, borderRadius: BorderRadius.circular(2)))),
+                      color: green,
+                      borderRadius: BorderRadius.circular(2)))),
         Padding(
           padding: const EdgeInsets.all(14),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -87,27 +145,29 @@ class _NotificationCard extends StatelessWidget {
                 decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(12)),
-                child: Icon(item.icon, color: color, size: 24)),
+                child: Icon(_icon(type), color: color, size: 24)),
             const SizedBox(width: 12),
             Expanded(
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                  Text(item.title,
+                  Text(data['title'] ?? '',
                       style: GoogleFonts.plusJakartaSans(
                           color: text,
                           fontSize: 14,
-                          fontWeight: FontWeight.w800)),
+                          fontWeight: isUnread
+                              ? FontWeight.w800
+                              : FontWeight.w600)),
                   const SizedBox(height: 3),
-                  Text(item.subtitle,
+                  Text(data['body'] ?? '',
                       style: GoogleFonts.plusJakartaSans(
                           color: glass.textSecondary, fontSize: 12)),
                   const SizedBox(height: 5),
-                  Text(item.time,
+                  Text(_timeAgo(data['createdAt']),
                       style: GoogleFonts.plusJakartaSans(
                           color: glass.textSecondary, fontSize: 11)),
                 ])),
-            if (item.unread)
+            if (isUnread)
               Container(
                   width: 8,
                   height: 8,

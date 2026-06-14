@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_back_button.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared/shared.dart';
@@ -92,7 +93,8 @@ class _IncentivesScreenState extends State<IncentivesScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Incentives')),
+      appBar: AppBar(
+          leading: const AppBackButton(), title: const Text('Incentives')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(

@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:shared/shared.dart';
 import '../theme/admin_theme.dart';
+import '../widgets/skeletons.dart';
 
 class DriverApprovalScreen extends StatefulWidget {
   const DriverApprovalScreen({super.key});
@@ -36,7 +38,9 @@ class _DriverApprovalScreenState extends State<DriverApprovalScreen> {
           const SnackBar(content: Text('Driver approved')),
         );
       }
-    } catch (e) {
+    } catch (e, s) {
+      await LoggerService.error('DriverApproval', 'approve_failed',
+          userId: uid, errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -90,7 +94,9 @@ class _DriverApprovalScreenState extends State<DriverApprovalScreen> {
           const SnackBar(content: Text('Driver rejected')),
         );
       }
-    } catch (e) {
+    } catch (e, s) {
+      await LoggerService.error('DriverApproval', 'reject_failed',
+          userId: uid, errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -141,8 +147,7 @@ class _DriverApprovalScreenState extends State<DriverApprovalScreen> {
                 stream: _driversStream,
                 builder: (context, snap) {
                   if (snap.connectionState == ConnectionState.waiting) {
-                    return const Center(
-                        child: CircularProgressIndicator(color: kPrimary));
+                    return const DriverListSkeleton();
                   }
                   final docs = (snap.data?.docs ?? [])
                       .where((doc) => doc.data()['status'] == _filter)
@@ -363,8 +368,7 @@ class _DocImage extends StatelessWidget {
 
   bool get _isBase64 => source.startsWith('data:image/');
 
-  ImageProvider? get _imageProvider {
-    if (!_isBase64) return NetworkImage(source);
+  ImageProvider? _decodeBase64Provider() {
     final commaIndex = source.indexOf(',');
     if (commaIndex == -1) return null;
     try {
@@ -374,31 +378,26 @@ class _DocImage extends StatelessWidget {
     }
   }
 
+  ImageProvider? get _thumbnailProvider =>
+      _isBase64 ? null : NetworkImage(source);
+
+  void _openPreview(BuildContext context) {
+    final provider = _isBase64 ? _decodeBase64Provider() : _thumbnailProvider;
+    if (provider == null) return;
+    showDialog(
+      context: context,
+      builder: (_) => Dialog(
+        backgroundColor: Colors.black,
+        child: InteractiveViewer(child: Image(image: provider)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final provider = _imageProvider;
+    final thumbnail = _thumbnailProvider;
     return GestureDetector(
-      onTap: provider == null
-          ? null
-          : () => showDialog(
-                context: context,
-                builder: (_) => Dialog(
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Text(label,
-                            style:
-                                const TextStyle(fontWeight: FontWeight.bold))),
-                    Image(
-                        image: provider,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Text('Could not load image'),
-                            )),
-                  ]),
-                ),
-              ),
+      onTap: () => _openPreview(context),
       child: Container(
         margin: const EdgeInsets.only(right: 10),
         width: 80,
@@ -410,13 +409,14 @@ class _DocImage extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(8),
-          child: provider == null
-              ? const Icon(Icons.broken_image, color: kTextSec)
+          child: thumbnail == null
+              ? const Icon(Icons.image_outlined, color: kTextSec)
               : Image(
-                  image: provider,
+                  image: thumbnail,
                   fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) =>
-                      const Icon(Icons.broken_image, color: kTextSec)),
+                      const Icon(Icons.broken_image, color: kTextSec),
+                ),
         ),
       ),
     );

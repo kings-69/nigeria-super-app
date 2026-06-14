@@ -3,14 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:shared/shared.dart';
 import '../../services/auth_service.dart';
 import '../../services/ride_service.dart';
+import '../../widgets/app_back_button.dart';
 import 'active_ride_screen.dart';
 
-const _bg = Color(0xFF000000);
-const _surface = Color(0xFF1C1C1C);
-const _surface2 = Color(0xFF2C2C2C);
 const _amber = Color(0xFFF5A623);
-const _textPrimary = Color(0xFFFFFFFF);
-const _textSecondary = Color(0xFFAAAAAA);
 const _success = Color(0xFF34C759);
 
 class RideRequestScreen extends StatefulWidget {
@@ -48,6 +44,9 @@ class _RideRequestScreenState extends State<RideRequestScreen>
   String? _rideId;
   RideModel? _currentRide;
   StreamSubscription? _rideSub;
+  Timer? _countdownTimer;
+  int _secondsLeft = 300; // 5 minutes
+  bool _timedOut = false;
   late final AnimationController _pulseController;
   late final Animation<double> _pulse;
 
@@ -67,6 +66,7 @@ class _RideRequestScreenState extends State<RideRequestScreen>
   @override
   void dispose() {
     _rideSub?.cancel();
+    _countdownTimer?.cancel();
     _pulseController.dispose();
     super.dispose();
   }
@@ -95,12 +95,15 @@ class _RideRequestScreenState extends State<RideRequestScreen>
         _isRequesting = false;
       });
 
+      _startCountdown();
+
       _rideSub = _rideService.getRideStream(rideId).listen((ride) {
         if (ride != null && mounted) {
           setState(() => _currentRide = ride);
 
           if (ride.status == RideStatus.accepted ||
               ride.status == RideStatus.ongoing) {
+            _countdownTimer?.cancel();
             Future.delayed(const Duration(milliseconds: 700), () {
               if (!mounted) return;
               Navigator.pushReplacement(
@@ -110,6 +113,16 @@ class _RideRequestScreenState extends State<RideRequestScreen>
                 ),
               );
             });
+          }
+
+          if (ride.status == RideStatus.cancelled && !_timedOut) {
+            _countdownTimer?.cancel();
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('No drivers available right now. Please try again.')),
+              );
+              Navigator.pop(context);
+            }
           }
         }
       });
@@ -126,53 +139,83 @@ class _RideRequestScreenState extends State<RideRequestScreen>
   }
 
   Future<void> _cancelRide() async {
+    _countdownTimer?.cancel();
     if (_rideId != null) await _rideService.cancelRide(_rideId!);
     if (mounted) Navigator.pop(context);
+  }
+
+  void _startCountdown() {
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) { timer.cancel(); return; }
+      if (_secondsLeft <= 1) {
+        timer.cancel();
+        setState(() { _secondsLeft = 0; _timedOut = true; });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No drivers available right now. Please try again.')),
+        );
+        Navigator.pop(context);
+      } else {
+        setState(() => _secondsLeft--);
+      }
+    });
   }
 
   bool get _driverFound => _currentRide?.status == RideStatus.accepted;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark ? const Color(0xFF0A0A0F) : const Color(0xFFF0F2F8);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0D0D1A);
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: bgColor,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
-          child: Column(
-            children: [
-              const SizedBox(height: 24),
-              Expanded(
-                child: Center(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 250),
-                    child:
-                        _driverFound ? _buildDriverFound() : _buildSearching(),
-                  ),
-                ),
-              ),
-              _buildRideDetails(),
-              const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                height: 52,
-                child: OutlinedButton(
-                  onPressed: _cancelRide,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: _textPrimary,
-                    side: const BorderSide(color: _textPrimary, width: 1),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(50),
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 28),
+              child: Column(
+                children: [
+                  const SizedBox(height: 24),
+                  Expanded(
+                    child: Center(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 250),
+                        child:
+                            _driverFound ? _buildDriverFound() : _buildSearching(),
+                      ),
                     ),
                   ),
-                  child: const Text(
-                    'Cancel',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  _buildRideDetails(),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 52,
+                    child: OutlinedButton(
+                      onPressed: _cancelRide,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: textPrimary,
+                        side: BorderSide(color: textPrimary, width: 1),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(50),
+                        ),
+                      ),
+                      child: const Text(
+                        'Cancel',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+            const Positioned(
+              top: 8,
+              left: 8,
+              child: AppBackButton(),
+            ),
+          ],
         ),
       ),
     );
@@ -211,18 +254,35 @@ class _RideRequestScreenState extends State<RideRequestScreen>
         Text(
           _isRequesting ? 'Requesting ride...' : 'Finding your driver...',
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: _textPrimary,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 24,
             fontWeight: FontWeight.bold,
           ),
         ),
         const SizedBox(height: 10),
-        const Text(
+        Text(
           'We are checking nearby drivers for your trip.',
           textAlign: TextAlign.center,
-          style: TextStyle(color: _textSecondary, fontSize: 14),
+          style: TextStyle(
+            color: Theme.of(context).brightness == Brightness.dark
+                ? Colors.white.withValues(alpha: 0.55)
+                : const Color(0xFF0D0D1A).withValues(alpha: 0.55),
+            fontSize: 14,
+          ),
         ),
+        if (!_isRequesting) ...[
+          const SizedBox(height: 16),
+          Text(
+            '${(_secondsLeft ~/ 60).toString().padLeft(2, '0')}:${(_secondsLeft % 60).toString().padLeft(2, '0')}',
+            style: const TextStyle(
+              color: _amber,
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -239,22 +299,27 @@ class _RideRequestScreenState extends State<RideRequestScreen>
         Text(
           driverName,
           textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: _textPrimary,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 28,
             fontWeight: FontWeight.bold,
           ),
         ),
         const SizedBox(height: 8),
-        const Text(
+        Text(
           'Driver found',
-          style: TextStyle(color: _textSecondary, fontSize: 14),
+          style: TextStyle(
+            color: Theme.of(context).brightness == Brightness.dark
+                ? Colors.white.withValues(alpha: 0.55)
+                : const Color(0xFF0D0D1A).withValues(alpha: 0.55),
+            fontSize: 14,
+          ),
         ),
         const SizedBox(height: 18),
         Text(
           '${AppConstants.currency}${widget.fare.toStringAsFixed(0)}',
-          style: const TextStyle(
-            color: _textPrimary,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
             fontSize: 24,
             fontWeight: FontWeight.bold,
           ),
@@ -264,10 +329,21 @@ class _RideRequestScreenState extends State<RideRequestScreen>
   }
 
   Widget _buildRideDetails() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardColor = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : Colors.white.withValues(alpha: 0.70);
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : Colors.white.withValues(alpha: 0.85);
+    final textPrimary = Theme.of(context).colorScheme.onSurface;
+    final textSecondary = isDark
+        ? Colors.white.withValues(alpha: 0.55)
+        : const Color(0xFF0D0D1A).withValues(alpha: 0.55);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: _surface,
+        color: cardColor,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -277,11 +353,11 @@ class _RideRequestScreenState extends State<RideRequestScreen>
             padding: const EdgeInsets.only(left: 4),
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Container(width: 1, height: 18, color: _surface2),
+              child: Container(width: 1, height: 18, color: borderColor),
             ),
           ),
-          _RouteRow(color: _textSecondary, text: widget.destination),
-          const Divider(height: 26, color: _surface2),
+          _RouteRow(color: textSecondary, text: widget.destination),
+          Divider(height: 26, color: borderColor),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -294,8 +370,8 @@ class _RideRequestScreenState extends State<RideRequestScreen>
               ),
               Text(
                 '${AppConstants.currency}${widget.fare.toStringAsFixed(0)}',
-                style: const TextStyle(
-                  color: _textPrimary,
+                style: TextStyle(
+                  color: textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                 ),
@@ -329,7 +405,8 @@ class _RouteRow extends StatelessWidget {
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: _textPrimary, fontSize: 14),
+            style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface, fontSize: 14),
           ),
         ),
       ],

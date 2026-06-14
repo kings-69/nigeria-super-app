@@ -3,7 +3,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_back_button.dart';
 import '../success_screen.dart';
+import '../../widgets/skeletons.dart';
 
 class EmailAuthScreen extends StatefulWidget {
   final String role;
@@ -21,7 +23,16 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
   bool _signup = true;
   bool _obscure = true;
   bool _loading = false;
+  bool _showSkeleton = true;
   Color get accent => widget.role == 'driver' ? AppTheme.green : AppTheme.amber;
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _showSkeleton = false);
+    });
+  }
+
   @override
   void dispose() {
     _name.dispose();
@@ -118,99 +129,100 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-      body: SafeArea(
-          child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Form(
-                  key: _form,
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        IconButton(
-                            onPressed: () => Navigator.pop(context),
-                            icon: const Icon(Icons.arrow_back_ios_new)),
-                        const SizedBox(height: 14),
-                        Text(
-                            widget.role == 'driver'
-                                ? 'Driver Email Access'
-                                : 'Rider Email Access',
-                            style: GoogleFonts.plusJakartaSans(
-                                fontSize: 28, fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 18),
-                        Row(children: [
-                          _Tab('Signup', _signup,
-                              () => setState(() => _signup = true), accent),
-                          const SizedBox(width: 10),
-                          _Tab('Login', !_signup,
-                              () => setState(() => _signup = false), accent)
-                        ]),
-                        const SizedBox(height: 22),
-                        if (_signup)
-                          TextFormField(
-                              controller: _name,
-                              decoration:
-                                  const InputDecoration(labelText: 'Name'),
-                              validator: (v) => v == null || v.trim().isEmpty
-                                  ? 'Name is required'
-                                  : null),
-                        if (_signup) const SizedBox(height: 12),
-                        TextFormField(
-                            controller: _email,
-                            decoration:
-                                const InputDecoration(labelText: 'Email'),
-                            keyboardType: TextInputType.emailAddress,
-                            validator: (v) => v == null || !v.contains('@')
-                                ? 'Enter a valid email'
-                                : null),
-                        const SizedBox(height: 12),
-                        TextFormField(
-                            controller: _password,
-                            obscureText: _obscure,
-                            decoration: InputDecoration(
-                                labelText: 'Password',
-                                suffixIcon: IconButton(
-                                    onPressed: () =>
-                                        setState(() => _obscure = !_obscure),
-                                    icon: Icon(_obscure
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined))),
-                            validator: (v) => v == null || v.length < 8
-                                ? 'Minimum 8 characters'
-                                : null),
-                        if (_signup) ...[
-                          const SizedBox(height: 12),
-                          TextFormField(
-                              controller: _ref,
-                              decoration: const InputDecoration(
-                                  labelText: 'Referral code (optional)'))
-                        ],
-                        if (!_signup)
-                          Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton(
-                                  onPressed: _reset,
-                                  child: Text('Forgot password?',
-                                      style: TextStyle(color: accent)))),
-                        const SizedBox(height: 22),
-                        SizedBox(
-                            width: double.infinity,
-                            height: 54,
-                            child: ElevatedButton(
-                                onPressed: _loading ? null : _submit,
-                                style: ElevatedButton.styleFrom(
-                                    backgroundColor: accent,
-                                    foregroundColor: Colors.black,
-                                    shape: const StadiumBorder()),
-                                child: Text(
-                                    _loading
-                                        ? 'Please wait...'
-                                        : (_signup
-                                            ? 'Create Account'
-                                            : 'Login'),
-                                    style: GoogleFonts.plusJakartaSans(
-                                        fontWeight: FontWeight.w800)))),
-                      ])))));
+  Widget build(BuildContext context) => _showSkeleton
+      ? const Scaffold(body: AuthScreenSkeleton())
+      : Scaffold(
+          body: SafeArea(
+              child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Form(
+                      key: _form,
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                        const AppBackButton(),
+                            const SizedBox(height: 14),
+                            Text(
+                                widget.role == 'driver'
+                                    ? 'Driver Email Access'
+                                    : 'Rider Email Access',
+                                style: GoogleFonts.plusJakartaSans(
+                                    fontSize: 28, fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 18),
+                            Row(children: [
+                              _Tab('Signup', _signup,
+                                  () => setState(() => _signup = true), accent),
+                              const SizedBox(width: 10),
+                              _Tab('Login', !_signup,
+                                  () => setState(() => _signup = false), accent)
+                            ]),
+                            const SizedBox(height: 22),
+                            if (_signup)
+                              TextFormField(
+                                  controller: _name,
+                                  decoration:
+                                      const InputDecoration(labelText: 'Name'),
+                                  validator: (v) =>
+                                      v == null || v.trim().isEmpty
+                                          ? 'Name is required'
+                                          : null),
+                            if (_signup) const SizedBox(height: 12),
+                            TextFormField(
+                                controller: _email,
+                                decoration:
+                                    const InputDecoration(labelText: 'Email'),
+                                keyboardType: TextInputType.emailAddress,
+                                validator: (v) => v == null || !v.contains('@')
+                                    ? 'Enter a valid email'
+                                    : null),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                                controller: _password,
+                                obscureText: _obscure,
+                                decoration: InputDecoration(
+                                    labelText: 'Password',
+                                    suffixIcon: IconButton(
+                                        onPressed: () => setState(
+                                            () => _obscure = !_obscure),
+                                        icon: Icon(_obscure
+                                            ? Icons.visibility_outlined
+                                            : Icons.visibility_off_outlined))),
+                                validator: (v) => v == null || v.length < 8
+                                    ? 'Minimum 8 characters'
+                                    : null),
+                            if (_signup) ...[
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                  controller: _ref,
+                                  decoration: const InputDecoration(
+                                      labelText: 'Referral code (optional)'))
+                            ],
+                            if (!_signup)
+                              Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton(
+                                      onPressed: _reset,
+                                      child: Text('Forgot password?',
+                                          style: TextStyle(color: accent)))),
+                            const SizedBox(height: 22),
+                            SizedBox(
+                                width: double.infinity,
+                                height: 54,
+                                child: ElevatedButton(
+                                    onPressed: _loading ? null : _submit,
+                                    style: ElevatedButton.styleFrom(
+                                        backgroundColor: accent,
+                                        foregroundColor: Colors.black,
+                                        shape: const StadiumBorder()),
+                                    child: Text(
+                                        _loading
+                                            ? 'Please wait...'
+                                            : (_signup
+                                                ? 'Create Account'
+                                                : 'Login'),
+                                        style: GoogleFonts.plusJakartaSans(
+                                            fontWeight: FontWeight.w800)))),
+                          ])))));
 }
 
 class _Tab extends StatelessWidget {

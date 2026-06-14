@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../shared/app_colors.dart';
 import '../shared/star_rating_widget.dart';
 import '../shared/logger_service.dart';
+import '../widgets/app_back_button.dart';
 
 // ─── CUSTOMER RATES DRIVER ────────────────────────────────────
 class RateDriverScreen extends StatefulWidget {
@@ -79,11 +80,13 @@ class _RateDriverScreenState extends State<RateDriverScreen> {
           FirebaseFirestore.instance.collection('users').doc(widget.driverId),
           {'averageRating': avg});
       await batch.commit();
-      await LoggerService.info('RateDriver', 'driver_rated', userId: uid);
+      await LoggerService.info('RateDriver', 'driver_rated', userId: uid,
+          appName: 'main');
       if (mounted) context.go('/customer-home');
     } catch (e, s) {
       await LoggerService.error('RateDriver', 'rating_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'main');
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -98,6 +101,7 @@ class _RateDriverScreenState extends State<RateDriverScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
           backgroundColor: AppColors.background,
+          leading: const AppBackButton(fallbackRoute: '/customer-home'),
           title: const Text('Rate Your Driver')),
       body: SafeArea(
         child: Center(
@@ -263,7 +267,8 @@ class _RateCustomerScreenState extends State<RateCustomerScreen> {
       if (mounted) context.go('/driver-home');
     } catch (e, s) {
       await LoggerService.error('RateCustomer', 'rating_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'main');
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -278,6 +283,7 @@ class _RateCustomerScreenState extends State<RateCustomerScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
           backgroundColor: AppColors.background,
+          leading: const AppBackButton(fallbackRoute: '/driver-home'),
           title: const Text('Rate Passenger')),
       body: SafeArea(
         child: Center(

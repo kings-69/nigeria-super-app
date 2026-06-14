@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/glass_card.dart';
 
 class TermsScreen extends StatelessWidget {
@@ -83,10 +84,7 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
       height: 56,
       child: Row(children: [
-        IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: Icon(Icons.arrow_back_ios_new,
-                size: 20, color: Theme.of(context).colorScheme.onSurface)),
+        const AppBackButton(),
         Expanded(
             child: Text(title,
                 textAlign: TextAlign.center,

@@ -4,6 +4,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../shared/app_colors.dart';
 import '../shared/logger_service.dart';
+import '../widgets/app_back_button.dart';
 
 class SignupScreen extends StatefulWidget {
   final String role;
@@ -33,14 +34,16 @@ class _SignupScreenState extends State<SignupScreen> {
       if (!mounted) return;
       final router = GoRouter.of(context);
       await LoggerService.info('Signup', 'google_signup',
-          userId: result.user?.uid);
+          userId: result.user?.uid,
+          appName: 'main');
       final name = Uri.encodeComponent(result.user?.displayName ?? '');
       final email = Uri.encodeComponent(result.user?.email ?? '');
       router.go(
           '/profile-setup?role=${widget.role}&name=$name&email=$email&google=true');
     } catch (e, s) {
       await LoggerService.error('Signup', 'google_signup_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'main');
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -55,7 +58,9 @@ class _SignupScreenState extends State<SignupScreen> {
     final roleColor = isDriver ? AppColors.accent : AppColors.primary;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(backgroundColor: AppColors.background),
+      appBar: AppBar(
+          backgroundColor: AppColors.background,
+          leading: const AppBackButton(fallbackRoute: '/category')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(

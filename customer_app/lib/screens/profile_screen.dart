@@ -1,13 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../services/auth_service.dart';
+import '../widgets/skeletons.dart';
 
-const _bg = Color(0xFF000000);
-const _surface = Color(0xFF1C1C1C);
-const _surface2 = Color(0xFF2C2C2C);
 const _amber = Color(0xFFF5A623);
-const _textPrimary = Color(0xFFFFFFFF);
-const _textSecondary = Color(0xFFAAAAAA);
 const _blue = Color(0xFF0A84FF);
 const _danger = Color(0xFFFF3B30);
 
@@ -21,6 +17,7 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   final _authService = AuthService();
   String _name = 'RideApp User';
+  bool _isLoading = true;
 
   @override
   void initState() {
@@ -30,11 +27,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _loadProfile() async {
     final uid = _authService.currentUser?.uid;
-    if (uid == null) return;
-    final user = await _authService.getUserProfile(uid);
-    if (user != null && mounted && user.name.isNotEmpty) {
-      setState(() => _name = user.name);
+    if (uid == null) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+      return;
     }
+    final user = await _authService.getUserProfile(uid);
+    if (!mounted) return;
+    setState(() {
+      final name = user?['name'] as String?;
+      if (name != null && name.isNotEmpty) _name = name;
+      _isLoading = false;
+    });
   }
 
   void _comingSoon(String label) {
@@ -44,14 +49,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _logout() async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = Theme.of(context).colorScheme.onSurface;
+    final textSecondary = isDark
+        ? Colors.white.withValues(alpha: 0.55)
+        : const Color(0xFF0D0D1A).withValues(alpha: 0.55);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
-        backgroundColor: _surface,
-        title: const Text('Logout', style: TextStyle(color: _textPrimary)),
-        content: const Text(
+        backgroundColor: Theme.of(context).cardColor,
+        title: Text('Logout', style: TextStyle(color: textPrimary)),
+        content: Text(
           'Are you sure you want to logout?',
-          style: TextStyle(color: _textSecondary),
+          style: TextStyle(color: textSecondary),
         ),
         actions: [
           TextButton(
@@ -73,8 +83,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   Widget build(BuildContext context) {
     final initial = _name.isEmpty ? 'U' : _name[0].toUpperCase();
+    if (_isLoading) {
+      return const Scaffold(
+        body: SafeArea(child: ProfileScreenSkeleton()),
+      );
+    }
     return Scaffold(
-      backgroundColor: _bg,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: SingleChildScrollView(
           physics: const BouncingScrollPhysics(),
@@ -113,6 +128,11 @@ class _ProfileHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = Theme.of(context).colorScheme.onSurface;
+    final textSecondary = isDark
+        ? Colors.white.withValues(alpha: 0.55)
+        : const Color(0xFF0D0D1A).withValues(alpha: 0.55);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -124,21 +144,21 @@ class _ProfileHeader extends StatelessWidget {
                 name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _textPrimary,
+                style: TextStyle(
+                  color: textPrimary,
                   fontSize: 28,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 8),
-              const Row(
+              Row(
                 children: [
-                  Icon(Icons.star_rounded, color: _amber, size: 18),
-                  SizedBox(width: 5),
+                  const Icon(Icons.star_rounded, color: _amber, size: 18),
+                  const SizedBox(width: 5),
                   Text(
                     '5.0',
                     style: TextStyle(
-                      color: _textSecondary,
+                      color: textSecondary,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
@@ -150,11 +170,11 @@ class _ProfileHeader extends StatelessWidget {
         ),
         CircleAvatar(
           radius: 36,
-          backgroundColor: _surface2,
+          backgroundColor: Theme.of(context).cardColor,
           child: Text(
             initial,
-            style: const TextStyle(
-              color: _textPrimary,
+            style: TextStyle(
+              color: textPrimary,
               fontSize: 26,
               fontWeight: FontWeight.bold,
             ),
@@ -217,8 +237,9 @@ class _QuickActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textPrimary = Theme.of(context).colorScheme.onSurface;
     return Material(
-      color: _surface,
+      color: Theme.of(context).cardColor,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -230,7 +251,7 @@ class _QuickActionCard extends StatelessWidget {
               Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Icon(icon, color: _textPrimary, size: 23),
+                  Icon(icon, color: textPrimary, size: 23),
                   if (showDot)
                     Positioned(
                       right: -3,
@@ -252,8 +273,8 @@ class _QuickActionCard extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _textPrimary,
+                  style: TextStyle(
+                    color: textPrimary,
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                   ),
@@ -272,14 +293,22 @@ class _SafetyCheckupCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = Theme.of(context).colorScheme.onSurface;
+    final textSecondary = isDark
+        ? Colors.white.withValues(alpha: 0.55)
+        : const Color(0xFF0D0D1A).withValues(alpha: 0.55);
+    final divider = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : const Color(0xFF0D0D1A).withValues(alpha: 0.10);
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: _surface,
+        color: Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(16),
       ),
-      child: const Row(
+      child: Row(
         children: [
           Expanded(
             child: Column(
@@ -288,16 +317,16 @@ class _SafetyCheckupCard extends StatelessWidget {
                 Text(
                   'Safety checkup',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: textPrimary,
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                SizedBox(height: 5),
+                const SizedBox(height: 5),
                 Text(
                   'Boost your safety by setting up more features',
                   style: TextStyle(
-                    color: _textSecondary,
+                    color: textSecondary,
                     fontSize: 13,
                     height: 1.3,
                   ),
@@ -305,7 +334,7 @@ class _SafetyCheckupCard extends StatelessWidget {
               ],
             ),
           ),
-          SizedBox(width: 16),
+          const SizedBox(width: 16),
           SizedBox(
             width: 58,
             height: 58,
@@ -315,14 +344,14 @@ class _SafetyCheckupCard extends StatelessWidget {
                 CircularProgressIndicator(
                   value: 1 / 7,
                   strokeWidth: 5,
-                  backgroundColor: _surface2,
+                  backgroundColor: divider,
                   color: _blue,
                   strokeCap: StrokeCap.round,
                 ),
                 Text(
                   '1/7',
                   style: TextStyle(
-                    color: _textPrimary,
+                    color: textPrimary,
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
                   ),
@@ -343,6 +372,7 @@ class _MenuList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final divider = Theme.of(context).cardColor;
     const items = [
       (Icons.group_outlined, 'Family', 'Manage trusted contacts'),
       (Icons.settings_outlined, 'Settings', null),
@@ -363,7 +393,7 @@ class _MenuList extends StatelessWidget {
               onTap: () => onTap(item.$2),
             ),
             if (index < items.length - 1)
-              const Divider(height: 1, color: _surface, indent: 54),
+              Divider(height: 1, color: divider, indent: 54),
           ],
         );
       }),
@@ -376,31 +406,36 @@ class _MenuTile extends StatelessWidget {
   final String title;
   final String? subtitle;
   final VoidCallback onTap;
-  final Color iconColor;
-  final Color titleColor;
+  final Color? iconColor;
+  final Color? titleColor;
 
   const _MenuTile({
     required this.icon,
     required this.title,
     this.subtitle,
     required this.onTap,
-    this.iconColor = _textSecondary,
-    this.titleColor = _textPrimary,
+    this.iconColor,
+    this.titleColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = Theme.of(context).colorScheme.onSurface;
+    final textSecondary = isDark
+        ? Colors.white.withValues(alpha: 0.55)
+        : const Color(0xFF0D0D1A).withValues(alpha: 0.55);
     return Material(
       color: Colors.transparent,
       child: ListTile(
         contentPadding: EdgeInsets.zero,
         minLeadingWidth: 34,
         onTap: onTap,
-        leading: Icon(icon, color: iconColor, size: 22),
+        leading: Icon(icon, color: iconColor ?? textSecondary, size: 22),
         title: Text(
           title,
           style: TextStyle(
-            color: titleColor,
+            color: titleColor ?? textPrimary,
             fontSize: 15,
             fontWeight: FontWeight.w600,
           ),
@@ -409,10 +444,10 @@ class _MenuTile extends StatelessWidget {
             ? null
             : Text(
                 subtitle!,
-                style: const TextStyle(color: _textSecondary, fontSize: 12),
+                style: TextStyle(color: textSecondary, fontSize: 12),
               ),
-        trailing: const Icon(Icons.chevron_right_rounded,
-            color: _textSecondary, size: 22),
+        trailing:
+            Icon(Icons.chevron_right_rounded, color: textSecondary, size: 22),
       ),
     );
   }

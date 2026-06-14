@@ -8,15 +8,17 @@ import '../theme/app_theme.dart';
 import '../theme/admin_theme.dart';
 import '../theme/theme_provider.dart';
 import '../widgets/glass_card.dart';
-import 'analytics_screen.dart';
-import 'dashboard_screen.dart';
-import 'driver_approval_screen.dart';
-import 'fare_management_screen.dart';
-import 'live_rides_screen.dart';
-import 'logs_screen.dart';
-import 'promo_codes_screen.dart';
-import 'support_tickets_screen.dart';
-import 'user_management_screen.dart';
+import '../widgets/deferred_screen.dart';
+import '../widgets/skeletons.dart';
+import 'analytics_screen.dart' deferred as analytics_screen;
+import 'dashboard_screen.dart' deferred as dashboard_screen;
+import 'driver_approval_screen.dart' deferred as driver_approval_screen;
+import 'fare_management_screen.dart' deferred as fare_management_screen;
+import 'live_rides_screen.dart' deferred as live_rides_screen;
+import 'logs_screen.dart' deferred as logs_screen;
+import 'promo_codes_screen.dart' deferred as promo_codes_screen;
+import 'support_tickets_screen.dart' deferred as support_tickets_screen;
+import 'user_management_screen.dart' deferred as user_management_screen;
 
 class AdminShell extends StatefulWidget {
   const AdminShell({super.key});
@@ -41,16 +43,43 @@ class _AdminShellState extends State<AdminShell> {
     (Icons.bug_report_outlined, 'Logs'),
   ];
 
-  static const _screens = [
-    DashboardScreen(),
-    DriverApprovalScreen(),
-    UserManagementScreen(),
-    LiveRidesScreen(),
-    FareManagementScreen(),
-    PromoCodesScreen(),
-    SupportTicketsScreen(),
-    AnalyticsScreen(),
-    LogsScreen(),
+  static final List<Widget Function()> _screens = [
+    () => DeferredScreen(
+        loadLibrary: dashboard_screen.loadLibrary,
+        placeholder: const DashboardSkeleton(),
+        builder: (_) => dashboard_screen.DashboardScreen()),
+    () => DeferredScreen(
+        loadLibrary: driver_approval_screen.loadLibrary,
+        placeholder: const DriverListSkeleton(),
+        builder: (_) => driver_approval_screen.DriverApprovalScreen()),
+    () => DeferredScreen(
+        loadLibrary: user_management_screen.loadLibrary,
+        placeholder: const DashboardSkeleton(),
+        builder: (_) => user_management_screen.UserManagementScreen()),
+    () => DeferredScreen(
+        loadLibrary: live_rides_screen.loadLibrary,
+        placeholder: const DashboardSkeleton(),
+        builder: (_) => live_rides_screen.LiveRidesScreen()),
+    () => DeferredScreen(
+        loadLibrary: fare_management_screen.loadLibrary,
+        placeholder: const DashboardSkeleton(),
+        builder: (_) => fare_management_screen.FareManagementScreen()),
+    () => DeferredScreen(
+        loadLibrary: promo_codes_screen.loadLibrary,
+        placeholder: const DashboardSkeleton(),
+        builder: (_) => promo_codes_screen.PromoCodesScreen()),
+    () => DeferredScreen(
+        loadLibrary: support_tickets_screen.loadLibrary,
+        placeholder: const DashboardSkeleton(),
+        builder: (_) => support_tickets_screen.SupportTicketsScreen()),
+    () => DeferredScreen(
+        loadLibrary: analytics_screen.loadLibrary,
+        placeholder: const DashboardSkeleton(),
+        builder: (_) => analytics_screen.AnalyticsScreen()),
+    () => DeferredScreen(
+        loadLibrary: logs_screen.loadLibrary,
+        placeholder: const DashboardSkeleton(),
+        builder: (_) => logs_screen.LogsScreen()),
   ];
 
   @override
@@ -274,7 +303,7 @@ class _AdminShellState extends State<AdminShell> {
                         padding: const EdgeInsets.fromLTRB(0, 14, 14, 14),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(24),
-                          child: _screens[_selected],
+                          child: _screens[_selected](),
                         ),
                       ),
                     ),

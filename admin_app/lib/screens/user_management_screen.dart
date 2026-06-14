@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared/shared.dart';
 import '../theme/admin_theme.dart';
 import '../firebase_options.dart';
 
@@ -90,7 +91,9 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
           SnackBar(content: Text('User status set to $status')),
         );
       }
-    } catch (e) {
+    } catch (e, s) {
+      await LoggerService.error('UserManagement', 'set_status_failed',
+          userId: uid, errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Something went wrong. Please try again.')));
@@ -122,7 +125,9 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
           const SnackBar(content: Text('User rejected')),
         );
       }
-    } catch (e) {
+    } catch (e, s) {
+      await LoggerService.error('UserManagement', 'reject_failed',
+          userId: uid, errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Something went wrong. Please try again.')));
@@ -146,7 +151,9 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
           const SnackBar(content: Text('User deleted and account disabled')),
         );
       }
-    } catch (e) {
+    } catch (e, s) {
+      await LoggerService.error('UserManagement', 'delete_failed',
+          userId: uid, errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('Something went wrong. Please try again.')));
@@ -716,7 +723,9 @@ class _CreateUserFormState extends State<_CreateUserForm> {
         );
         widget.onCreated();
       }
-    } catch (e) {
+    } catch (e, s) {
+      await LoggerService.error('UserManagement', 'create_user_failed',
+          errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) {
         setState(() => _loading = false);
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(

@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_provider.dart';
+import '../widgets/app_back_button.dart';
 import '../widgets/glass_card.dart';
 import 'legal/privacy_screen.dart';
 import 'legal/terms_screen.dart';
@@ -31,11 +32,7 @@ class SettingsScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
               children: [
                 Row(children: [
-                  if (showBackButton)
-                    IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        icon: Icon(Icons.arrow_back_ios_new,
-                            color: text, size: 20)),
+                  if (showBackButton) const AppBackButton(),
                   Expanded(
                       child: Text('Settings',
                           style: GoogleFonts.plusJakartaSans(

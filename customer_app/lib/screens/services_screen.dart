@@ -2,12 +2,32 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_theme.dart';
 import '../widgets/glass_card.dart';
+import '../widgets/skeletons.dart';
 
-class ServicesScreen extends StatelessWidget {
+class ServicesScreen extends StatefulWidget {
   const ServicesScreen({super.key});
 
   @override
+  State<ServicesScreen> createState() => _ServicesScreenState();
+}
+
+class _ServicesScreenState extends State<ServicesScreen> {
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 600), () {
+      if (mounted) setState(() => _isLoading = false);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Scaffold(body: SafeArea(child: ServicesScreenSkeleton()));
+    }
+
     final glass = Theme.of(context).extension<GlassTheme>()!;
     final primaryText = Theme.of(context).colorScheme.onSurface;
     final services = [
@@ -125,11 +145,9 @@ class _ServiceCard extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  service.icon,
-                  size: 40,
-                  color: isDark ? Colors.white : const Color(0xFF0D0D1A),
-                ),
+                Icon(service.icon,
+                    size: 40,
+                    color: isDark ? Colors.white : const Color(0xFF0D0D1A)),
                 const SizedBox(height: 10),
                 Text(
                   service.name,

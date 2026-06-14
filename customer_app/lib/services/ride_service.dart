@@ -24,6 +24,7 @@ class RideService {
     }
 
     // Validate coordinates — must be valid lat/lng ranges.
+    // TODO: Re-enable strict coordinate validation after Google Maps API is activated
     if (pickupLat < -90 ||
         pickupLat > 90 ||
         pickupLng < -180 ||
@@ -52,9 +53,15 @@ class RideService {
       throw Exception('Pickup and destination are required.');
     }
 
+    final rideKey = 'create_ride:$authUid';
+    if (!RateLimiter.isAllowed(rideKey, maxCalls: 10, windowSeconds: 3600)) {
+      throw Exception('Too many ride requests. Please wait before trying again.');
+    }
+
     try {
+      final docRef = _firestore.collection('rides').doc();
       final ride = RideModel(
-        id: '',
+        id: docRef.id,
         userId: authUid,
         pickupLocation: '$sanitisedPickup|$pickupLat,$pickupLng',
         destination: '$sanitisedDest|$destLat,$destLng',
@@ -63,18 +70,16 @@ class RideService {
         status: RideStatus.requested,
         createdAt: DateTime.now(),
       );
-      // Use Firestore auto-ID — never sequential IDs.
-      final doc = await _firestore.collection('rides').add(ride.toMap());
-      await _firestore.collection('rides').doc(doc.id).update({'id': doc.id});
+      await docRef.set(ride.toMap());
+      await LoggerService.info('RideService', 'ride_requested',
+          userId: authUid, extra: {'rideId': docRef.id}, appName: 'customer');
       _firestore.collection('app_stats').doc('totals').set({
         'totalRides': FieldValue.increment(1),
-      }, SetOptions(merge: true));
-      await LoggerService.info('RideService', 'ride_requested',
-          userId: authUid, extra: {'rideId': doc.id});
-      return doc.id;
+      }, SetOptions(merge: true)).catchError((_) {});
+      return docRef.id;
     } catch (e, s) {
       await LoggerService.error('RideService', 'ride_request_failed',
-          userId: authUid, errorMessage: e.toString(), stackTrace: s);
+          userId: authUid, errorMessage: e.toString(), stackTrace: s, appName: 'customer');
       rethrow;
     }
   }
@@ -95,10 +100,10 @@ class RideService {
         'status': RideStatus.cancelled.name,
       });
       await LoggerService.warning('RideService', 'ride_cancelled',
-          userId: uid, extra: {'rideId': rideId});
+          userId: uid, extra: {'rideId': rideId}, appName: 'customer');
     } catch (e, s) {
       await LoggerService.error('RideService', 'cancel_ride_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s, appName: 'customer');
       rethrow;
     }
   }
@@ -116,7 +121,7 @@ class RideService {
       return snapshot.docs.map((doc) => RideModel.fromMap(doc.data())).toList();
     } catch (e, s) {
       await LoggerService.error('RideService', 'get_rides_failed',
-          userId: authUid, errorMessage: e.toString(), stackTrace: s);
+          userId: authUid, errorMessage: e.toString(), stackTrace: s, appName: 'customer');
       return [];
     }
   }

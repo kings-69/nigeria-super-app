@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_back_button.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -63,7 +64,8 @@ class _ReferralScreenState extends State<ReferralScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Referrals')),
+      appBar: AppBar(
+          leading: const AppBackButton(), title: const Text('Referrals')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -137,8 +139,8 @@ class _ReferralScreenState extends State<ReferralScreen> {
                               icon: const Icon(Icons.share, size: 18),
                               label: const Text('Share Code'),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: AppTheme.primary,
+                                backgroundColor: const Color(0xFF00D46A),
+                                foregroundColor: Colors.black,
                                 shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(10)),
                               ),

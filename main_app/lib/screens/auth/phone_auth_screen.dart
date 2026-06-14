@@ -4,7 +4,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_back_button.dart';
 import '../../widgets/glass_card.dart';
+import '../../widgets/skeletons.dart';
 import '../success_screen.dart';
 
 class PhoneAuthScreen extends StatefulWidget {
@@ -24,7 +26,16 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
   int _resend = 60;
   Timer? _timer;
   bool _loading = false;
+  bool _showSkeleton = true;
   Color get accent => widget.role == 'driver' ? AppTheme.green : AppTheme.amber;
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _showSkeleton = false);
+    });
+  }
+
   @override
   void dispose() {
     _phone.dispose();
@@ -129,110 +140,112 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-      body: SafeArea(
-          child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    IconButton(
-                        onPressed: () => Navigator.pop(context),
-                        icon: const Icon(Icons.arrow_back_ios_new)),
-                    const SizedBox(height: 12),
-                    Text('Phone Verification',
-                        style: GoogleFonts.plusJakartaSans(
-                            fontSize: 28, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 8),
-                    Text(
-                        _step == 0
-                            ? 'Enter your Nigerian phone number'
-                            : 'Enter the 6-digit code sent to $_fullPhone',
-                        style: GoogleFonts.plusJakartaSans(
-                            color: Colors.white.withValues(alpha: 0.55),
-                            fontSize: 14)),
-                    const SizedBox(height: 28),
-                    if (_step == 0) ...[
-                      TextFormField(
-                          controller: _name,
-                          decoration:
-                              const InputDecoration(labelText: 'Full Name')),
-                      const SizedBox(height: 12),
-                      Row(children: [
-                        Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 14, vertical: 16),
-                            decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.06),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                    color:
-                                        Colors.white.withValues(alpha: 0.1))),
-                            child: Text('🇳🇬 +234',
-                                style: GoogleFonts.plusJakartaSans(
-                                    fontWeight: FontWeight.w800))),
-                        const SizedBox(width: 10),
-                        Expanded(
-                            child: TextFormField(
-                                controller: _phone,
-                                keyboardType: TextInputType.phone,
-                                maxLength: 10,
-                                decoration: const InputDecoration(
-                                    labelText: 'Phone Number',
-                                    counterText: '')))
-                      ]),
-                      const SizedBox(height: 24),
-                      SizedBox(
-                          width: double.infinity,
-                          height: 54,
-                          child: ElevatedButton(
-                              onPressed: _loading ? null : _send,
-                              style: ElevatedButton.styleFrom(
-                                  backgroundColor: accent,
-                                  foregroundColor: Colors.black,
-                                  shape: const StadiumBorder()),
-                              child: Text(_loading ? 'Sending...' : 'Send OTP',
-                                  style: GoogleFonts.plusJakartaSans(
-                                      fontWeight: FontWeight.w800))))
-                    ] else ...[
-                      Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: List.generate(
-                              6,
-                              (i) => SizedBox(
-                                  width: 45,
-                                  height: 56,
-                                  child: GlassCard(
-                                      borderRadius: 12,
-                                      padding: EdgeInsets.zero,
-                                      child: TextField(
-                                          controller: _otp[i],
-                                          focusNode: _nodes[i],
-                                          textAlign: TextAlign.center,
-                                          maxLength: 1,
-                                          keyboardType: TextInputType.number,
-                                          decoration: const InputDecoration(
-                                              counterText: '',
-                                              border: InputBorder.none),
-                                          onChanged: (v) {
-                                            if (v.isNotEmpty && i < 5) {
-                                              _nodes[i + 1].requestFocus();
-                                            }
-                                            if (_otp.every(
-                                                (c) => c.text.isNotEmpty)) {
-                                              _verify();
-                                            }
-                                          }))))),
-                      const SizedBox(height: 20),
-                      Center(
-                          child: _resend > 0
-                              ? Text('Resend code in ${_resend}s',
-                                  style: GoogleFonts.plusJakartaSans(
-                                      color: Colors.white54))
-                              : TextButton(
-                                  onPressed: _send,
-                                  child: Text('Resend',
-                                      style: TextStyle(color: accent))))
-                    ]
-                  ]))));
+  Widget build(BuildContext context) => _showSkeleton
+      ? const Scaffold(body: AuthScreenSkeleton())
+      : Scaffold(
+          body: SafeArea(
+              child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const AppBackButton(),
+                        const SizedBox(height: 12),
+                        Text('Phone Verification',
+                            style: GoogleFonts.plusJakartaSans(
+                                fontSize: 28, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 8),
+                        Text(
+                            _step == 0
+                                ? 'Enter your Nigerian phone number'
+                                : 'Enter the 6-digit code sent to $_fullPhone',
+                            style: GoogleFonts.plusJakartaSans(
+                                color: Colors.white.withValues(alpha: 0.55),
+                                fontSize: 14)),
+                        const SizedBox(height: 28),
+                        if (_step == 0) ...[
+                          TextFormField(
+                              controller: _name,
+                              decoration: const InputDecoration(
+                                  labelText: 'Full Name')),
+                          const SizedBox(height: 12),
+                          Row(children: [
+                            Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 16),
+                                decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.06),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.1))),
+                                child: Text('🇳🇬 +234',
+                                    style: GoogleFonts.plusJakartaSans(
+                                        fontWeight: FontWeight.w800))),
+                            const SizedBox(width: 10),
+                            Expanded(
+                                child: TextFormField(
+                                    controller: _phone,
+                                    keyboardType: TextInputType.phone,
+                                    maxLength: 10,
+                                    decoration: const InputDecoration(
+                                        labelText: 'Phone Number',
+                                        counterText: '')))
+                          ]),
+                          const SizedBox(height: 24),
+                          SizedBox(
+                              width: double.infinity,
+                              height: 54,
+                              child: ElevatedButton(
+                                  onPressed: _loading ? null : _send,
+                                  style: ElevatedButton.styleFrom(
+                                      backgroundColor: accent,
+                                      foregroundColor: Colors.black,
+                                      shape: const StadiumBorder()),
+                                  child: Text(
+                                      _loading ? 'Sending...' : 'Send OTP',
+                                      style: GoogleFonts.plusJakartaSans(
+                                          fontWeight: FontWeight.w800))))
+                        ] else ...[
+                          Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: List.generate(
+                                  6,
+                                  (i) => SizedBox(
+                                      width: 45,
+                                      height: 56,
+                                      child: GlassCard(
+                                          borderRadius: 12,
+                                          padding: EdgeInsets.zero,
+                                          child: TextField(
+                                              controller: _otp[i],
+                                              focusNode: _nodes[i],
+                                              textAlign: TextAlign.center,
+                                              maxLength: 1,
+                                              keyboardType:
+                                                  TextInputType.number,
+                                              decoration: const InputDecoration(
+                                                  counterText: '',
+                                                  border: InputBorder.none),
+                                              onChanged: (v) {
+                                                if (v.isNotEmpty && i < 5) {
+                                                  _nodes[i + 1].requestFocus();
+                                                }
+                                                if (_otp.every(
+                                                    (c) => c.text.isNotEmpty)) {
+                                                  _verify();
+                                                }
+                                              }))))),
+                          const SizedBox(height: 20),
+                          Center(
+                              child: _resend > 0
+                                  ? Text('Resend code in ${_resend}s',
+                                      style: GoogleFonts.plusJakartaSans(
+                                          color: Colors.white54))
+                                  : TextButton(
+                                      onPressed: _send,
+                                      child: Text('Resend',
+                                          style: TextStyle(color: accent))))
+                        ]
+                      ]))));
 }

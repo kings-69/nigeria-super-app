@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_back_button.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared/shared.dart';
@@ -54,7 +55,8 @@ class _SupportScreenState extends State<SupportScreen> {
       }
     } catch (e, s) {
       await LoggerService.error('SupportScreen', 'load_tickets_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       if (mounted) setState(() => _tickets = []);
     }
   }
@@ -98,7 +100,8 @@ class _SupportScreenState extends State<SupportScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Support')),
+      appBar:
+          AppBar(leading: const AppBackButton(), title: const Text('Support')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(

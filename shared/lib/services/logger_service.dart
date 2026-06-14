@@ -12,6 +12,7 @@ class LoggerService {
     String? errorMessage,
     StackTrace? stackTrace,
     Map<String, dynamic>? extra,
+    String? appName,
   }) async {
     final uid = userId ??
         FirebaseAuth.instance.currentUser?.uid ??
@@ -45,29 +46,34 @@ class LoggerService {
         if (stackTrace != null)
           'stackTrace': stackTrace.toString().substring(
               0, stackTrace.toString().length.clamp(0, 300)),
+        if (appName != null) 'appName': appName,
         ...?extra,
       };
       await FirebaseFirestore.instance.collection('app_logs').add(entry);
     } catch (_) {}
   }
 
-  static Future<void> debug(String screen, String action, {String? userId}) =>
-      log(level: 'debug', screen: screen, action: action, userId: userId);
+  static Future<void> debug(String screen, String action,
+          {String? userId, String? appName}) =>
+      log(level: 'debug', screen: screen, action: action,
+          userId: userId, appName: appName);
 
   static Future<void> info(String screen, String action,
-          {String? userId, Map<String, dynamic>? extra}) =>
+          {String? userId, Map<String, dynamic>? extra, String? appName}) =>
       log(level: 'info', screen: screen, action: action,
-          userId: userId, extra: extra);
+          userId: userId, extra: extra, appName: appName);
 
   static Future<void> warning(String screen, String action,
-          {String? userId, String? errorMessage, Map<String, dynamic>? extra}) =>
+          {String? userId, String? errorMessage, Map<String, dynamic>? extra,
+          String? appName}) =>
       log(level: 'warning', screen: screen, action: action,
-          userId: userId, errorMessage: errorMessage, extra: extra);
+          userId: userId, errorMessage: errorMessage, extra: extra,
+          appName: appName);
 
   static Future<void> error(String screen, String action,
           {String? userId, String? errorMessage, StackTrace? stackTrace,
-          Map<String, dynamic>? extra}) =>
+          Map<String, dynamic>? extra, String? appName}) =>
       log(level: 'error', screen: screen, action: action,
           userId: userId, errorMessage: errorMessage,
-          stackTrace: stackTrace, extra: extra);
+          stackTrace: stackTrace, extra: extra, appName: appName);
 }

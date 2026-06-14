@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -62,7 +63,8 @@ class _DriverShellState extends State<DriverShell> {
       });
     } catch (e, s) {
       LoggerService.error('DriverShell', 'load_profile_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'main');
     }
   }
 
@@ -83,7 +85,8 @@ class _DriverShellState extends State<DriverShell> {
           (acc, d) => acc + ((d.data()['fare'] ?? 0) as num).toDouble() * cut));
     } catch (e, s) {
       LoggerService.error('DriverShell', 'load_earnings_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'main');
     }
   }
 
@@ -101,7 +104,8 @@ class _DriverShellState extends State<DriverShell> {
       });
     } catch (e, s) {
       LoggerService.error('DriverShell', 'go_online_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'main');
     }
     _ridesSub = FirebaseFirestore.instance
         .collection('rides')
@@ -142,20 +146,45 @@ class _DriverShellState extends State<DriverShell> {
           .update({'isOnline': false});
     } catch (e, s) {
       LoggerService.error('DriverShell', 'go_offline_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'main');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(child: _buildTab()),
-            _buildBottomNav(),
-          ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        final shouldExit = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Exit App'),
+            content: const Text('Are you sure you want to exit?'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Exit'),
+              ),
+            ],
+          ),
+        );
+        if (shouldExit == true) SystemNavigator.pop();
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: SafeArea(
+          child: Column(
+            children: [
+              Expanded(child: _buildTab()),
+              _buildBottomNav(),
+            ],
+          ),
         ),
       ),
     );

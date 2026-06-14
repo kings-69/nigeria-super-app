@@ -5,15 +5,22 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'firebase_options.dart';
-import 'screens/admin_shell.dart';
+import 'screens/admin_shell.dart' deferred as admin_shell;
 import 'screens/login_screen.dart';
+import 'widgets/deferred_screen.dart';
+import 'widgets/skeletons.dart';
 import 'services/admin_service.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  if (Firebase.apps.isEmpty) {
+    await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform);
+  } else {
+    Firebase.app();
+  }
   FirebaseFirestore.instance.settings = const Settings(
     persistenceEnabled: false,
     cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
@@ -42,7 +49,14 @@ final _router = GoRouter(
   },
   routes: [
     GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
-    GoRoute(path: '/dashboard', builder: (_, __) => const AdminShell()),
+    GoRoute(
+      path: '/dashboard',
+      builder: (_, __) => DeferredScreen(
+        loadLibrary: admin_shell.loadLibrary,
+        placeholder: const Scaffold(body: DashboardSkeleton()),
+        builder: (_) => admin_shell.AdminShell(),
+      ),
+    ),
   ],
 );
 

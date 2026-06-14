@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../shared/app_colors.dart';
 import '../shared/constants.dart';
 import '../shared/logger_service.dart';
+import '../widgets/app_back_button.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
   final String role;
@@ -79,7 +80,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
         'totalCustomers': FieldValue.increment(1),
       }, SetOptions(merge: true));
 
-      await LoggerService.info('ProfileSetup', 'profile_created', userId: uid);
+      await LoggerService.info('ProfileSetup', 'profile_created', userId: uid,
+          appName: 'main');
       if (!mounted) return;
 
       if (role == UserRole.driver) {
@@ -89,7 +91,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       }
     } catch (e, s) {
       await LoggerService.error('ProfileSetup', 'save_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'main');
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -104,6 +107,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
           backgroundColor: AppColors.background,
+          leading: const AppBackButton(fallbackRoute: '/category'),
           title: const Text('Set Up Profile')),
       body: SafeArea(
         child: Center(

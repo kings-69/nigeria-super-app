@@ -12,7 +12,7 @@ class PaymentService {
   }) async {
     if (amount <= 0 || amount > 1000000) {
       await LoggerService.warning('PaymentService', 'invalid_amount',
-          extra: {'amount': amount});
+          extra: {'amount': amount}, appName: 'customer');
       return false;
     }
     bool success = false;
@@ -34,13 +34,14 @@ class PaymentService {
       );
       if (!success) {
         await LoggerService.warning('PaymentService', 'payment_closed',
-            extra: {'reference': reference});
+            extra: {'reference': reference}, appName: 'customer');
       }
     } catch (e, s) {
       await LoggerService.error('PaymentService', 'payment_failed',
           errorMessage: e.toString(),
           stackTrace: s,
-          extra: {'reference': reference});
+          extra: {'reference': reference},
+          appName: 'customer');
       // SECURITY: Never surface raw payment errors to the user.
     }
     return success;

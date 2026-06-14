@@ -1,13 +1,49 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_back_button.dart';
 import '../widgets/glass_card.dart';
+import '../widgets/skeletons.dart';
 
-class NotificationsScreen extends StatelessWidget {
+class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
 
   @override
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(milliseconds: 600), () {
+      if (mounted) setState(() => _isLoading = false);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return Scaffold(
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: const AppBackButton(),
+                ),
+              ),
+              const Expanded(child: NotificationsScreenSkeleton()),
+            ],
+          ),
+        ),
+      );
+    }
+
     final glass = Theme.of(context).extension<GlassTheme>()!;
     final text = Theme.of(context).colorScheme.onSurface;
     final items = [
@@ -39,13 +75,26 @@ class NotificationsScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Notifications',
-                  style: GoogleFonts.plusJakartaSans(
-                      color: text, fontSize: 28, fontWeight: FontWeight.w800)),
+              Row(
+                children: [
+                  const AppBackButton(),
+                  Expanded(
+                    child: Text(
+                      'Notifications',
+                      style: GoogleFonts.plusJakartaSans(
+                          color: text,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 6),
-              Text('Stay updated',
-                  style: GoogleFonts.plusJakartaSans(
-                      color: glass.textSecondary, fontSize: 14)),
+              Text(
+                'Stay updated',
+                style: GoogleFonts.plusJakartaSans(
+                    color: glass.textSecondary, fontSize: 14),
+              ),
               const SizedBox(height: 20),
               ...items.map((item) => _NotificationCard(item: item)),
             ],
@@ -85,13 +134,15 @@ class _NotificationCard extends StatelessWidget {
         children: [
           if (item.unread)
             Positioned(
-                left: 0,
-                top: 14,
-                bottom: 14,
-                child: Container(
-                    width: 3,
-                    decoration: BoxDecoration(
-                        color: amber, borderRadius: BorderRadius.circular(2)))),
+              left: 0,
+              top: 14,
+              bottom: 14,
+              child: Container(
+                width: 3,
+                decoration: BoxDecoration(
+                    color: amber, borderRadius: BorderRadius.circular(2)),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.all(14),
             child: Row(
@@ -101,8 +152,9 @@ class _NotificationCard extends StatelessWidget {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                      color: amber.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(12)),
+                    color: amber.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   child: Icon(item.icon, color: amber, size: 24),
                 ),
                 const SizedBox(width: 12),

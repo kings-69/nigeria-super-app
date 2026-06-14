@@ -25,7 +25,8 @@ class DriverAuthService {
         },
         verificationFailed: (e) {
           LoggerService.error('DriverAuth', 'login_failed',
-              errorMessage: e.code);
+              errorMessage: e.code,
+              appName: 'driver');
           onError('Could not send OTP. Please try again.');
         },
         codeSent: (verificationId, _) {
@@ -39,7 +40,8 @@ class DriverAuthService {
       );
     } catch (e, s) {
       await LoggerService.error('DriverAuth', 'send_otp_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       onError('Something went wrong. Please try again.');
     }
   }
@@ -54,11 +56,13 @@ class DriverAuthService {
     );
     try {
       final result = await _auth.signInWithCredential(credential);
-      await LoggerService.info('DriverAuth', 'login', userId: result.user?.uid);
+      await LoggerService.info('DriverAuth', 'login', userId: result.user?.uid,
+          appName: 'driver');
       return result;
     } on FirebaseAuthException catch (e, s) {
       await LoggerService.error('DriverAuth', 'verify_otp_failed',
-          errorMessage: e.code, stackTrace: s);
+          errorMessage: e.code, stackTrace: s,
+          appName: 'driver');
       throw Exception('Invalid OTP. Please try again.');
     }
   }
@@ -73,11 +77,13 @@ class DriverAuthService {
         password: password,
       );
       await LoggerService.info('DriverAuth', 'email_signup',
-          userId: result.user?.uid);
+          userId: result.user?.uid,
+          appName: 'driver');
       return result;
     } on FirebaseAuthException catch (e, s) {
       await LoggerService.error('DriverAuth', 'email_signup_failed',
-          errorMessage: e.code, stackTrace: s);
+          errorMessage: e.code, stackTrace: s,
+          appName: 'driver');
       throw Exception('FirebaseAuthError: ${e.code} - ${e.message}');
     }
   }
@@ -128,12 +134,15 @@ class DriverAuthService {
             errorMessage: e.toString(),
             extra: {
               'collection': 'drivers',
-            });
+            },
+            appName: 'driver');
       }
-      await LoggerService.info('DriverAuth', 'signup', userId: uid);
+      await LoggerService.info('DriverAuth', 'signup', userId: uid,
+          appName: 'driver');
     } catch (e, s) {
       await LoggerService.error('DriverAuth', 'create_profile_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       rethrow;
     }
   }
@@ -145,7 +154,8 @@ class DriverAuthService {
       return DriverModel.fromMap(doc.data()!);
     } catch (e, s) {
       await LoggerService.error('DriverAuth', 'get_profile_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       return null;
     }
   }
@@ -189,7 +199,8 @@ class DriverAuthService {
           vehicleType.trim().isNotEmpty;
     } catch (e, s) {
       await LoggerService.error('DriverAuth', 'check_documents_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       return false;
     }
   }
@@ -200,14 +211,16 @@ class DriverAuthService {
       return doc.data()?['verification_status'] as String? ?? 'pending';
     } catch (e, s) {
       await LoggerService.error('DriverAuth', 'check_verification_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       return 'pending';
     }
   }
 
   Future<void> signOut() async {
     await LoggerService.info('DriverAuth', 'logout',
-        userId: _auth.currentUser?.uid);
+        userId: _auth.currentUser?.uid,
+        appName: 'driver');
     await _auth.signOut();
   }
 

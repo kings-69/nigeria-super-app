@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:shared/shared.dart';
 import '../services/admin_service.dart';
 import '../theme/admin_theme.dart';
+import '../widgets/skeletons.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -35,7 +37,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _loading = false;
         });
       }
-    } catch (e) {
+    } catch (e, s) {
+      await LoggerService.error('Dashboard', 'load_failed',
+          errorMessage: e.toString(), stackTrace: s, appName: 'admin');
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -45,7 +49,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Scaffold(
       backgroundColor: kBg,
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: kPrimary))
+          ? const DashboardSkeleton()
           : RefreshIndicator(
               onRefresh: _load,
               color: kPrimary,
@@ -64,7 +68,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         style: TextStyle(color: kTextSec, fontSize: 13)),
                     const SizedBox(height: 24),
                     // Stats grid
-                    Wrap(
+                    RepaintBoundary(
+                        child: Wrap(
                       spacing: 16,
                       runSpacing: 16,
                       children: [
@@ -104,7 +109,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             Icons.pending_actions,
                             kRed),
                       ],
-                    ),
+                    )),
                     const SizedBox(height: 32),
                     const Text('Recent Activity',
                         style: TextStyle(

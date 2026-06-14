@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/app_back_button.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared/shared.dart';
@@ -57,7 +58,8 @@ class _WalletScreenState extends State<WalletScreen> {
       }
     } catch (e, s) {
       await LoggerService.error('WalletScreen', 'load_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -124,7 +126,8 @@ class _WalletScreenState extends State<WalletScreen> {
       });
 
       await LoggerService.info('WalletScreen', 'withdrawal_requested',
-          userId: uid);
+          userId: uid,
+          appName: 'driver');
       if (mounted) {
         setState(() => _withdrawing = false);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -134,7 +137,8 @@ class _WalletScreenState extends State<WalletScreen> {
       }
     } catch (e, s) {
       await LoggerService.error('WalletScreen', 'withdrawal_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       if (mounted) {
         setState(() => _withdrawing = false);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -151,6 +155,7 @@ class _WalletScreenState extends State<WalletScreen> {
     final netBalance = _balance - _pendingCommission;
     return Scaffold(
       appBar: AppBar(
+        leading: const AppBackButton(),
         title: const Text('Wallet'),
         actions: [
           TextButton.icon(

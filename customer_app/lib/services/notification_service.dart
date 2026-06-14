@@ -34,22 +34,22 @@ class NotificationService {
       await FirebaseFirestore.instance
           .collection('users')
           .doc(uid)
-          .update({'fcm_token': token});
+          .set({'fcm_token': token}, SetOptions(merge: true));
       _messaging.onTokenRefresh.listen((t) async {
         try {
           await FirebaseFirestore.instance
               .collection('users')
               .doc(uid)
-              .update({'fcm_token': t});
+              .set({'fcm_token': t}, SetOptions(merge: true));
         } catch (e, s) {
           await LoggerService.error(
               'NotificationService', 'token_refresh_failed',
-              userId: uid, errorMessage: e.toString(), stackTrace: s);
+              userId: uid, errorMessage: e.toString(), stackTrace: s, appName: 'customer');
         }
       });
     } catch (e, s) {
       await LoggerService.error('NotificationService', 'register_token_failed',
-          userId: uid, errorMessage: e.toString(), stackTrace: s);
+          userId: uid, errorMessage: e.toString(), stackTrace: s, appName: 'customer');
     }
   }
 }

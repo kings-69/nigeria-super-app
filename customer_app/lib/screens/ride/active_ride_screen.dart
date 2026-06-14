@@ -2,12 +2,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:go_router/go_router.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:shared/shared.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../services/ride_service.dart';
 import '../../services/payment_service.dart';
 import '../../services/auth_service.dart';
+import '../../widgets/app_back_button.dart';
 
 class ActiveRideScreen extends StatefulWidget {
   final String rideId;
@@ -23,14 +25,21 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
   GoogleMapController? _mapController;
   RideModel? _ride;
   StreamSubscription? _rideSub;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _rideDocSub;
+  String _rideStatus = '';
+  String? _driverPhone;
+  bool _tripCompleteNavigationQueued = false;
+  bool _tripCancelledDialogShown = false;
   final Set<Marker> _markers = {};
   final Set<Polyline> _polylines = {};
+  LatLng? _driverLocation;
   bool _cancellationVerificationShown = false;
 
   @override
   void initState() {
     super.initState();
     _listenToRide();
+    _listenToRideDocument();
   }
 
   void _listenToRide() {
@@ -39,6 +48,10 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
         final prev = _ride;
         setState(() => _ride = ride);
         _updateMap();
+        // Load driver phone once when driverId first appears
+        if (prev?.driverId == null && ride.driverId != null && _driverPhone == null) {
+          _loadDriverPhone(ride.driverId!);
+        }
         // Show post-cancellation verification if ride just became cancelled
         if (prev != null &&
             prev.status != RideStatus.cancelled &&
@@ -51,15 +64,158 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
     });
   }
 
+  void _listenToRideDocument() {
+    _rideDocSub = FirebaseFirestore.instance
+        .collection('rides')
+        .doc(widget.rideId)
+        .snapshots()
+        .listen((snap) {
+      if (!snap.exists) return;
+      final data = snap.data();
+      final status = data?['status'] as String?;
+      if (status == null) return;
+
+      if (mounted) setState(() => _rideStatus = status);
+      _handleRideStatusChange(status, data ?? <String, dynamic>{});
+
+      // Update driver location marker if available
+      final loc = data?['driverLocation'];
+      if (loc != null && mounted) {
+        final newPos = LatLng(
+          (loc['lat'] as num).toDouble(),
+          (loc['lng'] as num).toDouble(),
+        );
+        setState(() => _driverLocation = newPos);
+        _updateMap();
+      }
+    });
+  }
+
+  void _handleRideStatusChange(String status, Map<String, dynamic> data) {
+    if (status == 'completed') {
+      if (_tripCompleteNavigationQueued) return;
+      _tripCompleteNavigationQueued = true;
+      Future.delayed(const Duration(milliseconds: 1500), () {
+        if (!mounted) return;
+        final driverId =
+            (data['driverId'] ?? data['driver_id'] ?? '') as String;
+        final driverName =
+            (data['driverName'] ?? data['driver_name'] ?? 'Driver') as String;
+        try {
+          context.push('/rate-driver', extra: {
+            'rideId': widget.rideId,
+            'driverId': driverId,
+            'driverName': driverName,
+          });
+        } catch (_) {
+          Navigator.popUntil(context, (r) => r.isFirst);
+        }
+      });
+      return;
+    }
+
+    if (status == 'cancelled') {
+      if (_tripCancelledDialogShown) return;
+      _tripCancelledDialogShown = true;
+      _cancellationVerificationShown = true;
+      if (!mounted) return;
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => AlertDialog(
+          title: const Text('Trip Cancelled'),
+          content: const Text('This trip has been cancelled.'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(context).pop();
+                context.go('/home');
+              },
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  String get _statusMessage {
+    switch (_rideStatus) {
+      case 'accepted':
+        return 'Driver is on the way';
+      case 'arrived':
+        return 'Driver has arrived. Get ready!';
+      case 'in_progress':
+      case 'ongoing':
+        return 'Trip in progress';
+      default:
+        return 'Driver arriving';
+    }
+  }
+
+  String get _statusSubtext {
+    switch (_rideStatus) {
+      case 'accepted':
+        return 'Your driver has accepted the ride';
+      case 'arrived':
+        return 'Your driver is waiting for you';
+      case 'in_progress':
+      case 'ongoing':
+        return 'Sit back and enjoy the ride';
+      default:
+        return 'Your driver is heading to you';
+    }
+  }
+
+  Color _statusIndicatorColor(ColorScheme cs) {
+    return _rideStatus == 'accepted' ? cs.appOrange : cs.appAccent;
+  }
+
+  bool get _canCancelRide => _rideStatus == 'accepted';
+
   @override
   void dispose() {
     _rideSub?.cancel();
+    _rideDocSub?.cancel();
     _mapController?.dispose();
     super.dispose();
   }
 
+  Future<void> _loadDriverPhone(String driverId) async {
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('drivers')
+          .doc(driverId)
+          .get();
+      final phone = (doc.data()?['phone'] as String?)?.trim();
+      if (!mounted) return;
+      setState(() => _driverPhone = (phone == null || phone.isEmpty) ? null : phone);
+    } catch (_) {
+      if (mounted) setState(() => _driverPhone = null);
+    }
+  }
+
+  Future<void> _cancelRide() async {
+    try {
+      await FirebaseFirestore.instance
+          .collection('rides')
+          .doc(widget.rideId)
+          .update({'status': 'cancelled'});
+    } catch (e, s) {
+      await LoggerService.error('ActiveRide', 'cancel_ride_failed',
+          errorMessage: e.toString(), stackTrace: s, appName: 'customer');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('Something went wrong. Please try again.')),
+        );
+      }
+    }
+  }
+
   Future<void> _callDriver() async {
-    final driverPhone = '+2348012345678';
+    final driverPhone = _driverPhone;
+    if (driverPhone == null) return;
     final uri = Uri.parse('tel:$driverPhone');
     if (await canLaunchUrl(uri)) await launchUrl(uri);
   }
@@ -86,8 +242,9 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
     if (confirmed == true && mounted) {
       const msg =
           'EMERGENCY! I need help. My location: https://maps.google.com/?q=6.5244,3.3792';
+      final sosPhone = _driverPhone ?? '+2348012345678';
       final uri =
-          Uri.parse('sms:+2348012345678?body=${Uri.encodeComponent(msg)}');
+          Uri.parse('sms:$sosPhone?body=${Uri.encodeComponent(msg)}');
       if (await canLaunchUrl(uri)) await launchUrl(uri);
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -135,7 +292,7 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
         });
       } catch (e, s) {
         await LoggerService.error('ActiveRide', 'flag_cancellation_failed',
-            errorMessage: e.toString(), stackTrace: s);
+            errorMessage: e.toString(), stackTrace: s, appName: 'customer');
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -189,7 +346,7 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
       }
     } catch (e, s) {
       await LoggerService.error('ActiveRide', 'report_off_platform_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s, appName: 'customer');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -227,6 +384,14 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
             position: destLL,
             icon: BitmapDescriptor.defaultMarkerWithHue(
                 BitmapDescriptor.hueGreen)));
+      if (_driverLocation != null) {
+        _markers.add(Marker(
+            markerId: const MarkerId('driver'),
+            position: _driverLocation!,
+            icon: BitmapDescriptor.defaultMarkerWithHue(
+                BitmapDescriptor.hueOrange),
+            infoWindow: const InfoWindow(title: 'Your Driver')));
+      }
       _polylines
         ..clear()
         ..add(Polyline(
@@ -251,8 +416,9 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
       body: Stack(
         children: [
           kIsWeb
-              ? _MapPlaceholder(ride: _ride)
-              : GoogleMap(
+              ? RepaintBoundary(child: _MapPlaceholder(ride: _ride))
+              : RepaintBoundary(
+                  child: GoogleMap(
                   initialCameraPosition: const CameraPosition(
                       target: LatLng(6.5244, 3.3792), zoom: 14),
                   markers: _markers,
@@ -260,18 +426,14 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
                   myLocationEnabled: true,
                   myLocationButtonEnabled: false,
                   onMapCreated: (c) => _mapController = c,
-                ),
+                )),
           SafeArea(
             child: Column(
               children: [
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(children: [
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.arrow_back, color: Colors.white),
-                      style: IconButton.styleFrom(backgroundColor: cs.primary),
-                    ),
+                    const AppBackButton(),
                     const Spacer(),
                     // Off-platform report button
                     if (_ride != null && _ride!.status != RideStatus.completed)
@@ -312,27 +474,23 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
           color: cs.card, borderRadius: BorderRadius.circular(20)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration:
-                BoxDecoration(color: cs.primary, shape: BoxShape.circle),
-            child: const Icon(Icons.directions_car, color: Colors.white),
-          ),
+          _PulsingStatusIndicator(color: _statusIndicatorColor(cs)),
           const SizedBox(width: 12),
           Expanded(
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                 Text(
-                  _ride!.status == RideStatus.ongoing
-                      ? 'On the way'
-                      : 'Driver arriving',
+                  _statusMessage,
                   style: const TextStyle(
                       fontSize: 16, fontWeight: FontWeight.bold),
                 ),
-                Text(_ride!.rideType.name.toUpperCase(),
+                const SizedBox(height: 3),
+                Text(_statusSubtext,
                     style: TextStyle(color: cs.textSecondary, fontSize: 12)),
+                const SizedBox(height: 3),
+                Text(_ride!.rideType.name.toUpperCase(),
+                    style: TextStyle(color: cs.textSecondary, fontSize: 11)),
               ])),
           Text('${AppConstants.currency}${_ride!.fare.toStringAsFixed(0)}',
               style:
@@ -352,25 +510,37 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
           Expanded(child: Text(destName, style: const TextStyle(fontSize: 13))),
         ]),
         const SizedBox(height: 16),
-        if (_ride!.status == RideStatus.completed)
+        if (_rideStatus == 'completed' || _ride!.status == RideStatus.completed)
           _PaymentChoice(
             ride: _ride!,
             authService: _authService,
             paymentService: _paymentService,
             onReportOffPlatform: _reportOffPlatform,
           )
-        else
+        else if (_canCancelRide)
+          OutlinedButton(
+            onPressed: _cancelRide,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(double.infinity, 48),
+              side: BorderSide(color: cs.appOrange),
+              shape: const StadiumBorder(),
+            ),
+            child: Text('Cancel Ride', style: TextStyle(color: cs.appOrange)),
+          )
+        else if (_rideStatus != 'in_progress' && _rideStatus != 'ongoing')
           Row(children: [
-            Expanded(
-                child: ElevatedButton.icon(
-              onPressed: _callDriver,
-              icon: const Icon(Icons.phone, size: 18),
-              label: const Text('Call'),
-              style: ElevatedButton.styleFrom(
-                  backgroundColor: cs.primary,
-                  padding: const EdgeInsets.symmetric(vertical: 12)),
-            )),
-            const SizedBox(width: 12),
+            if (_driverPhone != null) ...[
+              Expanded(
+                  child: ElevatedButton.icon(
+                onPressed: _callDriver,
+                icon: const Icon(Icons.phone, size: 18),
+                label: const Text('Call'),
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: cs.primary,
+                    padding: const EdgeInsets.symmetric(vertical: 12)),
+              )),
+              const SizedBox(width: 12),
+            ],
             Expanded(
                 child: ElevatedButton.icon(
               onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
@@ -384,6 +554,62 @@ class _ActiveRideScreenState extends State<ActiveRideScreen> {
             )),
           ]),
       ]),
+    );
+  }
+}
+
+class _PulsingStatusIndicator extends StatefulWidget {
+  final Color color;
+  const _PulsingStatusIndicator({required this.color});
+
+  @override
+  State<_PulsingStatusIndicator> createState() =>
+      _PulsingStatusIndicatorState();
+}
+
+class _PulsingStatusIndicatorState extends State<_PulsingStatusIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..repeat(reverse: true);
+    _scale = Tween<double>(begin: 0.86, end: 1.12).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(
+      scale: _scale,
+      child: Container(
+        width: 48,
+        height: 48,
+        decoration: BoxDecoration(
+          color: widget.color,
+          shape: BoxShape.circle,
+          boxShadow: [
+            BoxShadow(
+              color: widget.color.withValues(alpha: 0.35),
+              blurRadius: 18,
+              spreadRadius: 2,
+            ),
+          ],
+        ),
+        child: const Icon(Icons.directions_car, color: Colors.white),
+      ),
     );
   }
 }
@@ -451,20 +677,18 @@ class _PaymentChoiceState extends State<_PaymentChoice> {
       await FirebaseFirestore.instance
           .collection('rides')
           .doc(widget.ride.id)
-          .update({
-        'payment_method': 'cash',
-        'payment_status': 'paid',
-        'amount': widget.ride.fare,
-      });
+          .update({'payment_method': 'cash'});
       if (mounted) {
+        setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Cash payment recorded. Thank you!')),
+          const SnackBar(
+            content: Text('Cash selected. Pay your driver directly.'),
+          ),
         );
-        Navigator.popUntil(context, (r) => r.isFirst);
       }
     } catch (e, s) {
       await LoggerService.error('ActiveRide', 'cash_payment_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s, appName: 'customer');
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -476,62 +700,89 @@ class _PaymentChoiceState extends State<_PaymentChoice> {
   }
 
   Future<void> _payWithCard() async {
+    if (kIsWeb) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Card payment available on mobile app.')),
+      );
+      return;
+    }
+
     final user = widget.authService.currentUser;
     if (user == null) return;
     setState(() => _isLoading = true);
 
-    final userProfile = await widget.authService.getUserProfile(user.uid);
-    if (!mounted) return;
+    try {
+      final userProfile = await widget.authService.getUserProfile(user.uid);
+      if (!mounted) return;
 
-    final email = (userProfile?.email.isNotEmpty ?? false)
-        ? userProfile!.email
-        : '${user.uid}@rideapp.ng';
+      final email = ((userProfile?['email'] as String?)?.isNotEmpty ?? false)
+          ? userProfile!['email'] as String
+          : '${user.uid}@rideapp.ng';
 
-    final reference = widget.paymentService.generateReference();
-    final success = await widget.paymentService.makePayment(
-      context: context,
-      email: email,
-      amount: widget.ride.fare,
-      reference: reference,
-    );
+      final reference = widget.paymentService.generateReference();
+      final success = await widget.paymentService.makePayment(
+        context: context,
+        email: email,
+        amount: widget.ride.fare,
+        reference: reference,
+      );
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    if (success) {
-      try {
-        // Save Paystack token reference — never raw card data
-        await FirebaseFirestore.instance
-            .collection('rides')
-            .doc(widget.ride.id)
-            .update({
-          'payment_method': 'card',
-          'payment_status': 'paid',
-          'amount': widget.ride.fare,
-          'paystack_ref': reference,
-        });
-        // Save token to user profile for future use
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .update({
-          'paystack_token':
-              reference, // Paystack reference used as token identifier
-          'paystack_email': email,
-        });
-      } catch (e, s) {
-        await LoggerService.error('ActiveRide', 'card_payment_save_failed',
-            errorMessage: e.toString(), stackTrace: s);
+      if (success) {
+        try {
+          // Save Paystack token reference — never raw card data
+          await FirebaseFirestore.instance
+              .collection('rides')
+              .doc(widget.ride.id)
+              .update({
+            'payment_method': 'card',
+            'payment_status': 'paid',
+            'amount': widget.ride.fare,
+            'paystack_ref': reference,
+          });
+          // Save token to user profile for future use
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(user.uid)
+              .update({
+            'paystack_token':
+                reference, // Paystack reference used as token identifier
+            'paystack_email': email,
+          });
+        } catch (e, s) {
+          await LoggerService.error('ActiveRide', 'card_payment_save_failed',
+              errorMessage: e.toString(), stackTrace: s, appName: 'customer');
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Card payment successful!')));
+          Navigator.popUntil(context, (r) => r.isFirst);
+        }
+      } else {
+        if (mounted) {
+          setState(() => _isLoading = false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(kIsWeb
+                  ? 'Card payment available on mobile app.'
+                  : 'Payment failed. Please try again.'),
+            ),
+          );
+        }
       }
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Card payment successful!')));
-        Navigator.popUntil(context, (r) => r.isFirst);
-      }
-    } else {
+    } catch (e, s) {
+      await LoggerService.error('ActiveRide', 'card_payment_failed',
+          errorMessage: e.toString(), stackTrace: s, appName: 'customer');
       if (mounted) {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Payment failed. Please try again.')));
+          SnackBar(
+            content: Text(kIsWeb
+                ? 'Card payment available on mobile app.'
+                : 'Card payment failed. Please try again.'),
+          ),
+        );
       }
     }
   }

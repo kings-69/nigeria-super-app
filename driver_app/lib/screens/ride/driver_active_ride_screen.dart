@@ -4,6 +4,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:shared/shared.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../services/driver_ride_service.dart';
+import '../../widgets/app_back_button.dart';
 
 class DriverActiveRideScreen extends StatefulWidget {
   final RideModel ride;
@@ -64,7 +65,8 @@ class _DriverActiveRideScreenState extends State<DriverActiveRideScreen> {
       await _rideService.updateRideStatus(widget.ride.id, status);
     } catch (e, s) {
       await LoggerService.error('DriverActiveRide', 'action_failed',
-          errorMessage: e.toString(), stackTrace: s);
+          errorMessage: e.toString(), stackTrace: s,
+          appName: 'driver');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -84,21 +86,32 @@ class _DriverActiveRideScreenState extends State<DriverActiveRideScreen> {
     final dest = widget.ride.destination.split('|')[0];
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0D0D1A),
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: Stack(
         children: [
           kIsWeb
-              ? Container(
-                  color: const Color(0xFF111122),
-                  child: const Center(
-                      child: Icon(Icons.map_outlined,
-                          color: Color(0xFF6C63FF), size: 48)))
-              : GoogleMap(
-                  initialCameraPosition: const CameraPosition(
-                      target: LatLng(6.5244, 3.3792), zoom: 14),
-                  markers: _markers,
-                  myLocationEnabled: true,
-                  myLocationButtonEnabled: false,
+              ? RepaintBoundary(
+                  child: Container(
+                    color: const Color(0xFF111122),
+                    child: const Center(
+                      child: Icon(
+                        Icons.map_outlined,
+                        color: Color(0xFF6C63FF),
+                        size: 48,
+                      ),
+                    ),
+                  ),
+                )
+              : RepaintBoundary(
+                  child: GoogleMap(
+                    initialCameraPosition: const CameraPosition(
+                      target: LatLng(6.5244, 3.3792),
+                      zoom: 14,
+                    ),
+                    markers: _markers,
+                    myLocationEnabled: true,
+                    myLocationButtonEnabled: false,
+                  ),
                 ),
           SafeArea(
             child: Column(
@@ -106,12 +119,7 @@ class _DriverActiveRideScreenState extends State<DriverActiveRideScreen> {
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(children: [
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.arrow_back, color: Colors.white),
-                      style: IconButton.styleFrom(
-                          backgroundColor: const Color(0xFF6C63FF)),
-                    ),
+                    const AppBackButton(),
                     const Spacer(),
                     IconButton(
                       onPressed: _callPassenger,
